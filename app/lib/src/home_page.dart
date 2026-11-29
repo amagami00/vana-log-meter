@@ -345,20 +345,29 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(width: 8),
                       // 画面の表示だけを切り替える（CSV は実名のまま）ので、監視中も使える。
+                      // 文字を押しても切り替わるよう、行全体を押せるようにする。
                       Tooltip(
                         message: '画面の名前だけをジョブ表記に置き換える。CSV は名前のまま書く',
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Switch(
-                              value: _s.anonymize,
-                              onChanged: (v) => setState(() => _s.anonymize = v),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => setState(() => _s.anonymize = !_s.anonymize),
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Switch(
+                                  value: _s.anonymize,
+                                  onChanged: (v) => setState(() => _s.anonymize = v),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('名前を隠す'),
+                              ],
                             ),
-                            const Text('名前を隠す'),
-                          ],
+                          ),
                         ),
                       ),
-                      TextButton.icon(
+                      OutlinedButton.icon(
                         onPressed: _editJobs,
                         icon: const Icon(Icons.badge_outlined),
                         label: const Text('ジョブ表記'),

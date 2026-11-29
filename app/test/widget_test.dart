@@ -268,6 +268,21 @@ void main() {
     monitor.dispose();
   });
 
+  testWidgets('「名前を隠す」は文字を押しても切り替わる', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: LogMonitor()));
+    expect(settings.anonymize, isFalse);
+    await tester.tap(find.text('名前を隠す'));
+    await tester.pump();
+    expect(settings.anonymize, isTrue);
+    await tester.tap(find.text('名前を隠す'));
+    await tester.pump();
+    expect(settings.anonymize, isFalse);
+  });
+
   testWidgets('小さい窓でも、監視中の設定タブとフィルタのタブがはみ出さない', (tester) async {
     final dir = Directory.systemTemp.createTempSync('vana_log_small_');
     addTearDown(() => dir.deleteSync(recursive: true));
