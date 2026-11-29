@@ -786,8 +786,8 @@ class _RecordStatus extends StatelessWidget {
     } else {
       final name = r.file.uri.pathSegments.last;
       text = r.writeLines
-          ? '記録中: $name（事実 ${r.written} 行・戦闘の行 ${r.linesWritten} 行）'
-          : '記録中: $name（事実 ${r.written} 行）';
+          ? '記録中: $name（CSV ${r.written} 行・生ログ ${r.linesWritten} 行）'
+          : '記録中: $name（CSV ${r.written} 行）';
     }
     final unsaved = monitor.unsaved;
     return Text(
@@ -811,11 +811,11 @@ class _StatusBar extends StatelessWidget {
     final s = monitor.session;
     final l = loaded;
     final parts = l != null
-        ? ['記録を表示中: ${l.sources.join('、')}', '事実 ${l.eventCount} 件']
+        ? ['記録を表示中: ${l.sources.join('、')}', '戦闘記録 ${l.eventCount} 件']
         : <String>[
             monitor.running ? '監視中' : '停止中',
             if (s != null) ...[
-              '事実 ${s.eventCount} 件',
+              '戦闘記録 ${s.eventCount} 件',
               if (s.readability != null) '読めた行 ${s.readability!.toStringAsFixed(1)}%',
               if (s.unparsedCount > 0) '読めない行 ${s.unparsedCount}',
               if (s.lastUpdated != null) '最終更新 ${_time(s.lastUpdated!)}',

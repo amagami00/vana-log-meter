@@ -313,7 +313,7 @@ void main() {
     final r = monitor.recorder!;
     expect(r.file.existsSync(), isTrue);
     expect(r.linesFile.existsSync(), isFalse);
-    expect(find.textContaining('戦闘の行'), findsNothing);
+    expect(find.textContaining('生ログ'), findsNothing);
     monitor.stop();
     await tester.pump(const Duration(seconds: 1));
   });
