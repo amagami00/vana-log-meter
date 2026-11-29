@@ -13,6 +13,7 @@ import 'jobs_dialog.dart';
 import 'monitor.dart';
 import 'multi_select.dart';
 import 'settings.dart';
+import 'summary_columns.dart';
 import 'summary_image.dart';
 
 class HomePage extends StatefulWidget {
@@ -216,7 +217,7 @@ class _HomePageState extends State<HomePage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final png = await renderSummaryImage(
-        summaryImageTable(summaries, display),
+        summaryImageTable(summaries, display, hidden: _s.hiddenColumns),
         title: title,
         subtitle: subtitle,
       );
@@ -475,6 +476,7 @@ class _HomePageState extends State<HomePage> {
                                     child: _SummaryTable(
                                       summaries: summaries,
                                       display: display,
+                                      hidden: _s.hiddenColumns,
                                       selected: selected?.name,
                                       onSelect: (n) =>
                                           setState(() => _selected = n == _selected ? null : n),
@@ -595,6 +597,19 @@ class _HomePageState extends State<HomePage> {
                           const Text('年月日（YYYYMMDD）のフォルダに分ける'),
                         ],
                       ),
+                      const Divider(height: 24),
+                      Text('集計表と画像に出す列', style: Theme.of(context).textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text(
+                        '名前と与ダメージは常に出す。画像では、値がない列も省く。集計のコピー（表計算用）は全列のまま',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: Theme.of(context).colorScheme.outline),
+                      ),
+                      const SizedBox(height: 8),
+                      _ColumnChooser(
+                        hidden: _s.hiddenColumns,
+                        onChanged: (v) => setState(() => _s.hiddenColumns = v),
+                      ),
                     ],
                   ),
                 ],
@@ -671,12 +686,16 @@ class _SummaryTable extends StatelessWidget {
   const _SummaryTable({
     required this.summaries,
     required this.display,
+    required this.hidden,
     required this.selected,
     required this.onSelect,
   });
 
   final List<ActorSummary> summaries;
   final String Function(String) display;
+
+  /// 設定で隠した列の見出し。
+  final Set<String> hidden;
 
   /// 詳細を開いている人（実名）。
   final String? selected;
@@ -685,54 +704,28 @@ class _SummaryTable extends StatelessWidget {
   final ValueChanged<String> onSelect;
 
   static String _n(int v) => formatInt(v);
-  static String _pct(double? v) => formatPct(v);
 
   @override
   Widget build(BuildContext context) {
     final total = summaries.fold<int>(0, (a, s) => a + s.damage);
+    final ctx = (total: total, display: display);
+    final columns = visibleSummaryColumns(hidden);
     // 数字の幅を揃え、桁が縦に並ぶようにする。
     const numStyle = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-    DataCell num(String s) => DataCell(Text(s, style: numStyle));
     return SingleChildScrollView(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
           columnSpacing: 20,
           showCheckboxColumn: false,
-          columns: const [
-            DataColumn(
-              label: Tooltip(message: '行を押すと、その人の詳細を右に出す', child: Text('名前')),
-            ),
-            DataColumn(label: Text('与ダメージ'), numeric: true),
-            DataColumn(label: Text('割合'), numeric: true),
-            DataColumn(
-              label: Tooltip(
-                message:
-                    '戦闘時間 1 秒あたりの与ダメージ。開始後に読んだ行だけで計算し、'
-                    '10 秒を超える空白は戦闘時間に入れない',
-                child: Text('DPS'),
+          columns: [
+            for (final c in columns)
+              DataColumn(
+                label: c.tooltip == null
+                    ? Text(c.title)
+                    : Tooltip(message: c.tooltip, child: Text(c.title)),
+                numeric: c.title != '名前',
               ),
-              numeric: true,
-            ),
-            DataColumn(label: Text('通常攻撃'), numeric: true),
-            DataColumn(label: Text('命中率'), numeric: true),
-            DataColumn(label: Text('クリ率'), numeric: true),
-            DataColumn(label: Text('WS 回数'), numeric: true),
-            DataColumn(label: Text('WS 平均'), numeric: true),
-            DataColumn(label: Text('WS 最大'), numeric: true),
-            DataColumn(label: Text('魔法'), numeric: true),
-            DataColumn(label: Text('MB'), numeric: true),
-            DataColumn(label: Text('MB 回数'), numeric: true),
-            DataColumn(label: Text('MB 最大'), numeric: true),
-            DataColumn(label: Text('追加'), numeric: true),
-            DataColumn(label: Text('技連携'), numeric: true),
-            DataColumn(label: Text('回復'), numeric: true),
-            DataColumn(
-              label: Tooltip(message: '敵から受けたダメージ。見出しの行が見当たらない範囲攻撃の分は入らない', child: Text('被ダメージ')),
-              numeric: true,
-            ),
-            DataColumn(label: Text('撃破'), numeric: true),
-            DataColumn(label: Text('戦闘不能'), numeric: true),
           ],
           rows: [
             for (final s in summaries)
@@ -740,31 +733,39 @@ class _SummaryTable extends StatelessWidget {
                 selected: s.name == selected,
                 onSelectChanged: (_) => onSelect(s.name),
                 cells: [
-                  DataCell(Text(display(s.name))),
-                  num(_n(s.damage)),
-                  num(total == 0 ? '–' : _pct(s.damage / total)),
-                  num(s.dps == null ? '–' : s.dps!.toStringAsFixed(1)),
-                  num(_n(s.meleeDamage)),
-                  num(_pct(s.accuracy)),
-                  num(_pct(s.critRate)),
-                  num(_n(s.wsCount)),
-                  num(s.wsAverage == null ? '–' : _n(s.wsAverage!.round())),
-                  num(_n(s.wsMax)),
-                  num(_n(s.spellDamage)),
-                  num(_n(s.mbDamage)),
-                  num(_n(s.mbCount)),
-                  num(_n(s.mbMax)),
-                  num(_n(s.addDamage)),
-                  num(_n(s.scDamage)),
-                  num(_n(s.heal)),
-                  num(_n(s.damageTaken)),
-                  num(_n(s.defeats)),
-                  num(_n(s.deaths)),
+                  for (final c in columns)
+                    DataCell(Text(c.cell(s, ctx), style: c.title == '名前' ? null : numStyle)),
                 ],
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 集計表と画像に出す列を選ぶ。隠せない列は出さない。
+class _ColumnChooser extends StatelessWidget {
+  const _ColumnChooser({required this.hidden, required this.onChanged});
+
+  final Set<String> hidden;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final c in summaryTableColumns)
+          if (!fixedSummaryColumns.contains(c.title))
+            FilterChip(
+              label: Text(c.title),
+              selected: !hidden.contains(c.title),
+              onSelected: (on) =>
+                  onChanged(on ? ({...hidden}..remove(c.title)) : {...hidden, c.title}),
+            ),
+      ],
     );
   }
 }
