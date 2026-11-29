@@ -17,7 +17,7 @@ String formatPct(double? v) => v == null ? '–' : '${(v * 100).toStringAsFixed(
 
 String _avg(double? v) => v == null ? '–' : formatInt(v.round());
 
-String _duration(Duration d) {
+String formatDuration(Duration d) {
   final s = d.inSeconds;
   return s < 60 ? '$s 秒' : '${s ~/ 60} 分 ${(s % 60).toString().padLeft(2, '0')} 秒';
 }
@@ -89,7 +89,7 @@ class ActorDetailPanel extends StatelessWidget {
                   ('与ダメージ', formatInt(s.damage)),
                   ('割合', total == 0 ? '–' : formatPct(s.damage / total)),
                   ('DPS', s.dps == null ? '–' : s.dps!.toStringAsFixed(1)),
-                  ('戦闘時間', _duration(time)),
+                  ('戦闘時間', formatDuration(time)),
                   if (s.heal > 0) ('回復', formatInt(s.heal)),
                 ]),
                 if (breakdown.isNotEmpty) ...[

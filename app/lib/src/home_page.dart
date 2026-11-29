@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pasteboard/pasteboard.dart';
 import 'package:vana_log_core/vana_log_core.dart';
 
 import 'actor_detail.dart';
@@ -12,6 +13,7 @@ import 'jobs_dialog.dart';
 import 'monitor.dart';
 import 'multi_select.dart';
 import 'settings.dart';
+import 'summary_image.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.settings, required this.monitor});
@@ -201,6 +203,27 @@ class _HomePageState extends State<HomePage> {
     final messenger = ScaffoldMessenger.of(context);
     await Clipboard.setData(ClipboardData(text: summaryToTsv(summaries, display: masker?.display)));
     messenger.showSnackBar(const SnackBar(content: Text('集計をコピーしました（表計算ソフトに貼れます）')));
+  }
+
+  /// 集計表を画像にしてクリップボードに入れる（X などに貼る用）。名前は画面と同じ表記にする。
+  Future<void> _copySummaryImage(
+    List<ActorSummary> summaries,
+    String Function(String) display, {
+    required String title,
+    required String subtitle,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final png = await renderSummaryImage(
+        summaryImageTable(summaries, display),
+        title: title,
+        subtitle: subtitle,
+      );
+      await Pasteboard.writeImage(png);
+      messenger.showSnackBar(const SnackBar(content: Text('集計を画像でコピーしました（X などに貼れます）')));
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('画像をコピーできませんでした: $e')));
+    }
   }
 
   Future<void> _editJobs() async {
@@ -417,6 +440,26 @@ class _HomePageState extends State<HomePage> {
                                   : () => _copySummary(summaries, masker),
                               icon: const Icon(Icons.copy),
                               label: const Text('集計をコピー'),
+                            ),
+                            Tooltip(
+                              message: '表示している集計表を画像にしてコピーする（名前を隠す設定を反映）',
+                              child: TextButton.icon(
+                                onPressed: summaries.isEmpty
+                                    ? null
+                                    : () => _copySummaryImage(
+                                        summaries,
+                                        display,
+                                        title: summaryImageTitle(chosenEnemies),
+                                        subtitle: summaryImageSubtitle(
+                                          view!.summary.timeOf(
+                                            enemies: chosenEnemies.isEmpty ? null : chosenEnemies,
+                                          ),
+                                          summaries.length,
+                                        ),
+                                      ),
+                                icon: const Icon(Icons.image_outlined),
+                                label: const Text('画像でコピー'),
+                              ),
                             ),
                           ],
                         ),
