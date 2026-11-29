@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vana_log_core/vana_log_core.dart';
+import 'package:vana_log_meter/src/summary_columns.dart';
 import 'package:vana_log_meter/src/summary_image.dart';
 
 import '../../packages/vana_log_core/test/helpers.dart';
@@ -42,6 +43,28 @@ void main() {
     expect(row[t.header.indexOf('被ダメージ')], '40');
     expect(row[t.header.indexOf('撃破')], '1');
     expect(t.header, isNot(contains('戦闘不能')));
+  });
+
+  test('列の定義は TSV の見出しと同じ並び', () {
+    expect([for (final c in summaryTableColumns) c.title], summaryColumns);
+  });
+
+  test('設定画面の分類は、隠せない列以外のすべての列を並び順どおりに含む', () {
+    expect(
+      [for (final (_, titles) in summaryColumnGroups) ...titles],
+      [
+        for (final c in summaryTableColumns)
+          if (!fixedSummaryColumns.contains(c.title)) c.title,
+      ],
+    );
+  });
+
+  test('設定で隠した列は画像から外し、名前と与ダメージは隠せない', () {
+    final t = summaryImageTable(summaries, (n) => n, hidden: {'割合', '通常攻撃', '名前', '与ダメージ'});
+    expect(t.header.take(3), ['名前', '与ダメージ', 'DPS']);
+    expect(t.header, isNot(contains('通常攻撃')));
+    expect(t.rows.first.take(2), ['Alice', '100']);
+    expect(t.rows.every((r) => r.length == t.header.length), isTrue);
   });
 
   test('見出しは選んだ敵と戦闘時間・人数', () {

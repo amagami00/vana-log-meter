@@ -39,6 +39,10 @@ class Settings {
   bool get dateFolder => _prefs.getBool('dateFolder') ?? false;
   set dateFolder(bool v) => _prefs.setBool('dateFolder', v);
 
+  /// 集計表と画像で隠す列の見出し。
+  Set<String> get hiddenColumns => (_prefs.getStringList('hiddenColumns') ?? const []).toSet();
+  set hiddenColumns(Set<String> v) => _prefs.setStringList('hiddenColumns', v.toList()..sort());
+
   /// 名前 → ジョブ表記（「戦/侍」など）。
   Map<String, String> get jobs {
     final s = _prefs.getString('jobs');

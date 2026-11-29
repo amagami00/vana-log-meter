@@ -6,49 +6,34 @@ import 'package:flutter/painting.dart';
 import 'package:vana_log_core/vana_log_core.dart';
 
 import 'actor_detail.dart';
+import 'summary_columns.dart';
 
 /// 画像に載せる表。[numeric] は右寄せにする列。
 typedef SummaryImageTable = ({List<String> header, List<bool> numeric, List<List<String>> rows});
 
-/// 何も入らない列（すべて 0 か「–」）を省いても、残す列の数。名前・与ダメージ・割合・DPS。
-const _keep = 4;
+/// 何も入らない列（すべて 0 か「–」）でも残す列。
+const _keep = {'名前', '与ダメージ', '割合', 'DPS'};
 
-/// 集計表を画像用の文字列の表にする。画面の集計表と同じ書式で、値が何もない列は省く
-/// （近接だけのパーティなら魔法・MB の列を出さない）。
-SummaryImageTable summaryImageTable(List<ActorSummary> summaries, String Function(String) display) {
+/// 集計表を画像用の文字列の表にする。画面の集計表と同じ書式にする。
+/// 設定で隠した列（[hidden]）と、値が何もない列は省く（近接だけのパーティなら魔法・MB の列を出さない）。
+SummaryImageTable summaryImageTable(
+  List<ActorSummary> summaries,
+  String Function(String) display, {
+  Set<String> hidden = const {},
+}) {
   final total = summaries.fold<int>(0, (a, s) => a + s.damage);
+  final ctx = (total: total, display: display);
+  final columns = visibleSummaryColumns(hidden);
   final rows = [
-    for (final s in summaries)
-      [
-        display(s.name),
-        formatInt(s.damage),
-        total == 0 ? '–' : formatPct(s.damage / total),
-        s.dps == null ? '–' : s.dps!.toStringAsFixed(1),
-        formatInt(s.meleeDamage),
-        formatPct(s.accuracy),
-        formatPct(s.critRate),
-        formatInt(s.wsCount),
-        s.wsAverage == null ? '–' : formatInt(s.wsAverage!.round()),
-        formatInt(s.wsMax),
-        formatInt(s.spellDamage),
-        formatInt(s.mbDamage),
-        formatInt(s.mbCount),
-        formatInt(s.mbMax),
-        formatInt(s.addDamage),
-        formatInt(s.scDamage),
-        formatInt(s.heal),
-        formatInt(s.damageTaken),
-        formatInt(s.defeats),
-        formatInt(s.deaths),
-      ],
+    for (final s in summaries) [for (final c in columns) c.cell(s, ctx)],
   ];
   final cols = [
-    for (var i = 0; i < summaryColumns.length; i++)
-      if (i < _keep || rows.any((r) => r[i] != '0' && r[i] != '–')) i,
+    for (var i = 0; i < columns.length; i++)
+      if (_keep.contains(columns[i].title) || rows.any((r) => r[i] != '0' && r[i] != '–')) i,
   ];
   return (
-    header: [for (final i in cols) summaryColumns[i]],
-    numeric: [for (final i in cols) i != 0],
+    header: [for (final i in cols) columns[i].title],
+    numeric: [for (final i in cols) columns[i].title != '名前'],
     rows: [
       for (final r in rows) [for (final i in cols) r[i]],
     ],
