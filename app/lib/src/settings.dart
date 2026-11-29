@@ -31,6 +31,10 @@ class Settings {
   bool get exportCsv => _prefs.getBool('exportCsv') ?? true;
   set exportCsv(bool v) => _prefs.setBool('exportCsv', v);
 
+  /// CSV に記録するとき、戦闘の行そのもの（生ログ）も `raw` の TSV に書く。
+  bool get exportRaw => _prefs.getBool('exportRaw') ?? true;
+  set exportRaw(bool v) => _prefs.setBool('exportRaw', v);
+
   /// 出力先の下に年月日（YYYYMMDD）のフォルダを作り、その中に書く。
   bool get dateFolder => _prefs.getBool('dateFolder') ?? false;
   set dateFolder(bool v) => _prefs.setBool('dateFolder', v);

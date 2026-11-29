@@ -185,6 +185,7 @@ class _HomePageState extends State<HomePage> {
     return CsvRecorder(
       directory: Directory(_s.dateFolder ? '$out${Platform.pathSeparator}$day' : out),
       session: session,
+      writeLines: _s.exportRaw,
       // 名前を隠すのは画面だけ。CSV は実名で書く。
       now: startedAt,
     );
@@ -527,6 +528,21 @@ class _HomePageState extends State<HomePage> {
                           const Text('CSV に記録する'),
                         ],
                       ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: Row(
+                          children: [
+                            Switch(
+                              value: _s.exportRaw,
+                              // CSV に記録しないなら書かないので、変えられなくする。
+                              onChanged: locked || !_s.exportCsv
+                                  ? null
+                                  : (v) => setState(() => _s.exportRaw = v),
+                            ),
+                            const Text('生ログの TSV も書く（読めなかった行の確認・解析し直し用）'),
+                          ],
+                        ),
+                      ),
                       Row(
                         children: [
                           Switch(
@@ -726,7 +742,9 @@ class _RecordStatus extends StatelessWidget {
       isError = true;
     } else {
       final name = r.file.uri.pathSegments.last;
-      text = '記録中: $name（事実 ${r.written} 行・戦闘の行 ${r.linesWritten} 行）';
+      text = r.writeLines
+          ? '記録中: $name（事実 ${r.written} 行・戦闘の行 ${r.linesWritten} 行）'
+          : '記録中: $name（事実 ${r.written} 行）';
     }
     final unsaved = monitor.unsaved;
     return Text(

@@ -147,6 +147,17 @@ void main() {
       );
     });
 
+    test('writeLines が false なら生ログは書かず、CSV だけ書く', () {
+      final s = LogSession(directory: dir, clock: () => now);
+      final r = CsvRecorder(directory: out, session: s, writeLines: false, now: now);
+      write(0, [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。')]);
+      r.add(s.poll(), lines: s.lastCombatLines);
+      expect(r.written, 1);
+      expect(r.linesWritten, 0);
+      expect(r.pending, 0);
+      expect(r.linesFile.existsSync(), isFalse);
+    });
+
     test('skipExisting の 1 回目は書かない', () {
       final s = LogSession(directory: dir, skipExisting: true, clock: () => now);
       write(0, [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。')]);

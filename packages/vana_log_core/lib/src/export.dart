@@ -169,19 +169,26 @@ String rawLogRows(List<({LogLine line, DateTime? observedAt})> lines) {
 
 /// 監視中に取り出した事実を、読み込みのたびに CSV ファイルへ追記する。
 ///
-/// 戦闘の行そのもの（1+2 をまとめて読むときは重複を除いた行）も、種類の部分が `raw` の
-/// `.tsv`（[rawLogColumns]）へ追記する。
+/// [writeLines] なら、戦闘の行そのもの（1+2 をまとめて読むときは重複を除いた行）も、
+/// 種類の部分が `raw` の `.tsv`（[rawLogColumns]）へ追記する。
 ///
 /// ファイルは最初に書く行が来たときに作る（`vanalog-YYYYMMDD-HHMMSS-events.csv` と
 /// `vanalog-YYYYMMDD-HHMMSS-raw.tsv`）。
 /// 書けなかった行（Excel で開いていてロックされているなど）は手元に残し、次の [add] で書き直す。
 /// 名前は置き換えずに書く。
 class CsvRecorder {
-  CsvRecorder({required this.directory, required this.session, DateTime? now})
-    : stamp = _stamp(now ?? DateTime.now());
+  CsvRecorder({
+    required this.directory,
+    required this.session,
+    this.writeLines = true,
+    DateTime? now,
+  }) : stamp = _stamp(now ?? DateTime.now());
 
   final Directory directory;
   final LogSession session;
+
+  /// 戦闘の行そのものを `raw` の `.tsv` にも書く。false なら [add] の `lines` は捨てる。
+  final bool writeLines;
 
   /// `session` 列の値とファイル名に使う日時。
   final String stamp;
@@ -216,7 +223,7 @@ class CsvRecorder {
     List<CombatEvent> events, {
     List<({LogLine line, DateTime? observedAt})> lines = const [],
   }) {
-    _pendingLines.addAll(lines);
+    if (writeLines) _pendingLines.addAll(lines);
     if (events.isNotEmpty) {
       _pending.addAll(
         toRows(events, session: stamp, roster: session.roster, startedAt: session.startedAt),
