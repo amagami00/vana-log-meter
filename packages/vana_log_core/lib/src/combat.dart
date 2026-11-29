@@ -112,6 +112,9 @@ final _inlineFire = RegExp(r'^(.+?)の(.+?)が発動→(.+)$');
 final _castStart = RegExp(r'^(.+?)は、(?:(.+?)に)?(.+)を唱えた。$');
 final _ready = RegExp(r'^(.+?)は、(.+)の構え。$');
 final _defeat = RegExp(r'^(.+?)は、(.+)を倒した。$');
+
+/// 倒された側から書いた撃破（「Aliceは、Goblinに倒された…。」）。三点リーダーの有無は問わない。
+final _defeated = RegExp(r'^(.+?)は、(.+)に倒された(?:…|\.\.\.)?。$');
 final _directHeal = RegExp(r'^(.+?)の(.+)→(.+)のHPが、(\d+)回復。$');
 
 /// 範囲攻撃の矢印の行のモードを、向きで分ける（実ログで観察した値）。
@@ -150,7 +153,7 @@ final _notCombat = RegExp(
   r'^(装備セット\d+を実行しました。|ハッピーパワー「|エミネンス・レコード：)'
   r'|コマンドが実行できない。$|を手にいれた！$|』を受領しました。$',
 );
-final _combatHint = RegExp(r'ダメージ|ミス|回復|倒した|唱えた|実行|構え|発動|効果|状態');
+final _combatHint = RegExp(r'ダメージ|ミス|回復|倒した|倒された|唱えた|実行|構え|発動|効果|状態');
 
 /// ログの行を順に受け取り、戦闘の事実に変換する。ウィンドウごとに 1 つ使う。
 class CombatParser {
@@ -251,7 +254,13 @@ class CombatParser {
     if ((m = _castStart.firstMatch(t)) != null) {
       return (LineCategory.context, const []);
     }
-    if ((m = _defeat.firstMatch(t)) != null) {
+    final defeat = _defeat.firstMatch(t);
+    final defeated = defeat == null ? _defeated.firstMatch(t) : null;
+    if (defeat != null || defeated != null) {
+      // 行動者は倒した側、対象は倒された側にそろえる。
+      final (actor, target) = defeat != null
+          ? (defeat.group(1)!, defeat.group(2)!)
+          : (defeated!.group(2)!, defeated.group(1)!);
       return (
         LineCategory.event,
         [
@@ -260,8 +269,8 @@ class CombatParser {
             seq: line.messageId,
             hitNo: 1,
             kind: 'main',
-            actor: m!.group(1)!,
-            target: m.group(2)!,
+            actor: actor,
+            target: target,
             actionType: 'defeat',
             stat: 'defeat',
           ),

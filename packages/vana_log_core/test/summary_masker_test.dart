@@ -119,6 +119,21 @@ void main() {
     expect((bob.damageTaken, bob.deaths), (30, 1));
   });
 
+  test('「〜に倒された」の行も、倒された側の戦闘不能に数える', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 2),
+      ('Goblinの攻撃→Bobに、40ダメージ。', 0x20, 3),
+      ('Bobは、Goblinに倒された…。', 0x24, 4),
+      ('Aliceは、Bobに倒された…。', 0x24, 5),
+    ]);
+    final s = summarize(ev, Roster()..addAll(ev));
+    final alice = s.firstWhere((x) => x.name == 'Alice');
+    final bob = s.firstWhere((x) => x.name == 'Bob');
+    expect((alice.deaths, alice.defeats), (1, 0));
+    expect((bob.deaths, bob.defeats), (1, 0));
+  });
+
   test('敵で絞り込む', () {
     final ev = feed([
       ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
