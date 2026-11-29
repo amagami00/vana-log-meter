@@ -304,6 +304,15 @@ class _Scope {
       }
       return;
     }
+    if (side == 'support' && e.stat != 'heal') {
+      // 魅了された味方の攻撃は、受けた側の被ダメージ・戦闘不能に数え、行動者の与ダメージ・撃破には数えない。
+      if (e.stat == 'defeat') {
+        of(e.target).deaths++;
+      } else if ((e.damage ?? 0) > 0) {
+        of(e.target).damageTaken += e.damage!;
+      }
+      return;
+    }
     if (e.actor.isEmpty) return;
     if (e.stat == 'heal') {
       // 殴らない回復役は味方の名簿に入らないため、敵でなければ味方とみなす。

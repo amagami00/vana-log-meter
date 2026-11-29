@@ -105,6 +105,20 @@ void main() {
     expect((by(orc, 'Bob').damageTaken, by(orc, 'Bob').deaths), (30, 1));
   });
 
+  test('魅了された味方の攻撃は受けた側の被ダメージ・戦闘不能に数え、与ダメージ・撃破には数えない', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 2),
+      ('Aliceの攻撃→Bobに、30ダメージ。', 0x14, 3),
+      ('Aliceは、Bobを倒した。', 0x14, 4),
+    ]);
+    final s = summarize(ev, Roster()..addAll(ev));
+    final alice = s.firstWhere((x) => x.name == 'Alice');
+    final bob = s.firstWhere((x) => x.name == 'Bob');
+    expect((alice.damage, alice.defeats), (100, 0));
+    expect((bob.damageTaken, bob.deaths), (30, 1));
+  });
+
   test('敵で絞り込む', () {
     final ev = feed([
       ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
