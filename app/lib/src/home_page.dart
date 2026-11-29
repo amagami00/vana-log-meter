@@ -744,7 +744,7 @@ class _SummaryTable extends StatelessWidget {
   }
 }
 
-/// 集計表と画像に出す列を選ぶ。隠せない列は出さない。
+/// 集計表と画像に出す列を、分類ごとのチェックボックスで選ぶ。隠せない列は出さない。
 class _ColumnChooser extends StatelessWidget {
   const _ColumnChooser({required this.hidden, required this.onChanged});
 
@@ -753,18 +753,53 @@ class _ColumnChooser extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
+    Widget check(String label, bool? value, ValueChanged<bool> onTap, {bool tristate = false}) =>
+        InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: () => onTap(value != true),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Checkbox(value: value, tristate: tristate, onChanged: (_) => onTap(value != true)),
+              Padding(padding: const EdgeInsets.only(right: 12), child: Text(label)),
+            ],
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final c in summaryTableColumns)
-          if (!fixedSummaryColumns.contains(c.title))
-            FilterChip(
-              label: Text(c.title),
-              selected: !hidden.contains(c.title),
-              onSelected: (on) =>
-                  onChanged(on ? ({...hidden}..remove(c.title)) : {...hidden, c.title}),
-            ),
+        for (final (group, titles) in summaryColumnGroups)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 分類のチェックで、その分類の列をまとめて出す・隠す。
+              SizedBox(
+                width: 140,
+                child: check(
+                  group,
+                  titles.every((t) => !hidden.contains(t))
+                      ? true
+                      : titles.every(hidden.contains)
+                      ? false
+                      : null,
+                  (on) => onChanged(on ? ({...hidden}..removeAll(titles)) : {...hidden, ...titles}),
+                  tristate: true,
+                ),
+              ),
+              Expanded(
+                child: Wrap(
+                  children: [
+                    for (final t in titles)
+                      check(
+                        t,
+                        !hidden.contains(t),
+                        (on) => onChanged(on ? ({...hidden}..remove(t)) : {...hidden, t}),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
       ],
     );
   }

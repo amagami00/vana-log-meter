@@ -48,6 +48,16 @@ final List<SummaryColumn> summaryTableColumns = [
   (title: '戦闘不能', tooltip: null, cell: (s, c) => formatInt(s.deaths)),
 ];
 
+/// 設定画面で列を並べる分類と、その分類に入る列の見出し。隠せない列は入れない。
+const summaryColumnGroups = [
+  ('与ダメージ', ['割合', 'DPS']),
+  ('通常攻撃', ['通常攻撃', '命中率', 'クリ率']),
+  ('WS', ['WS 回数', 'WS 平均', 'WS 最大']),
+  ('魔法', ['魔法', 'MB', 'MB 回数', 'MB 最大']),
+  ('その他', ['追加', '技連携', '回復']),
+  ('被弾・撃破', ['被ダメージ', '撃破', '戦闘不能']),
+];
+
 /// 設定で隠せない列。
 const fixedSummaryColumns = {'名前', '与ダメージ'};
 

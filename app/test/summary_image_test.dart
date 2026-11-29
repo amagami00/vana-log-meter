@@ -49,6 +49,16 @@ void main() {
     expect([for (final c in summaryTableColumns) c.title], summaryColumns);
   });
 
+  test('設定画面の分類は、隠せない列以外のすべての列を並び順どおりに含む', () {
+    expect(
+      [for (final (_, titles) in summaryColumnGroups) ...titles],
+      [
+        for (final c in summaryTableColumns)
+          if (!fixedSummaryColumns.contains(c.title)) c.title,
+      ],
+    );
+  });
+
   test('設定で隠した列は画像から外し、名前と与ダメージは隠せない', () {
     final t = summaryImageTable(summaries, (n) => n, hidden: {'割合', '通常攻撃', '名前', '与ダメージ'});
     expect(t.header.take(3), ['名前', '与ダメージ', 'DPS']);
