@@ -93,13 +93,23 @@ class _Context {
 final _meleeHit = RegExp(r'^(.+?)の攻撃→(.+)に、(\d+)ダメージ。$');
 final _meleeMiss = RegExp(r'^(.+?)の攻撃→(.+)に、ミス。$');
 final _meleeCrit = RegExp(r'^(.+?)の攻撃。クリティカル！$');
-// 遠隔攻撃はサンプルに無く、本文の形は未確認（通常攻撃と同じ形と仮定している）。
-final _rangedHit = RegExp(r'^(.+?)の遠隔攻撃→(.+)に、(\d+)ダメージ。$');
+// 遠隔攻撃の命中は「ダメージ！」「ダメージ！！」で終わることがある（実ログで確認）。
+// 「！」の意味は確かめていないため、クリティカルとは扱わない。
+final _rangedHit = RegExp(r'^(.+?)の遠隔攻撃→(.+)に、(\d+)ダメージ(?:。|！{1,2})$');
 final _rangedMiss = RegExp(r'^(.+?)の遠隔攻撃→(.+)に、ミス。$');
 final _counter = RegExp(r'^(.+?)の反撃効果→(.+)に、(\d+)ダメージ。$');
+
+/// 攻撃を受けた側の反撃（「X のカウンター→Y は、N ダメージ。」。Y が受けたダメージ）。
+final _counterHit = RegExp(r'^(.+?)のカウンター→(.+)は、(\d+)ダメージ。$');
 final _execute = RegExp(r'^(.+?)は、(.+)を実行。$');
 final _spellFire = RegExp(r'^(.+?)の(.+)が発動。$');
-final _castStart = RegExp(r'^(.+?)は、(.+?)に(.+)を唱えた。$');
+
+/// 見出しと最初の対象が 1 行にまとまった形（「X は、Y を実行→Z に、ミス。」など）。
+final _inlineExecute = RegExp(r'^(.+?)は、(.+?)を実行→(.+)$');
+final _inlineFire = RegExp(r'^(.+?)の(.+?)が発動→(.+)$');
+
+/// 対象のない詠唱（範囲の強化・忍術など）も読む。
+final _castStart = RegExp(r'^(.+?)は、(?:(.+?)に)?(.+)を唱えた。$');
 final _ready = RegExp(r'^(.+?)は、(.+)の構え。$');
 final _defeat = RegExp(r'^(.+?)は、(.+)を倒した。$');
 final _directHeal = RegExp(r'^(.+?)の(.+)→(.+)のHPが、(\d+)回復。$');
@@ -107,28 +117,47 @@ final _directHeal = RegExp(r'^(.+?)の(.+)→(.+)のHPが、(\d+)回復。$');
 /// 範囲攻撃の矢印の行のモードを、向きで分ける（実ログで観察した値）。
 /// 味方→敵、敵→味方（同盟を含む）、回復の 3 組。どれでもなければ null。
 String? _modeGroup(int mode) => switch (mode) {
-  0x14 || 0x15 || 0x19 || 0x1A || 0xA3 => 'offense',
+  0x14 || 0x15 || 0x19 || 0x1A || 0x72 || 0xA3 => 'offense',
   0x1C || 0x1D || 0x20 || 0x28 || 0x2B || 0xB5 || 0xB9 => 'defense',
-  0x1F || 0x23 => 'heal',
+  0x18 || 0x1F || 0x23 => 'heal',
   _ => null,
 };
 
 // 見出しの行を持たない技（クイックドローなど）。通常攻撃・遠隔攻撃・反撃は先に判定する。
 final _directDamage = RegExp(r'^(.+?)の(.+)→(.+)に、(\d+)ダメージ。$');
 final _directOther = RegExp(r'^(.+?)の(.+)→(.+)の(MP|TP)が、(\d+)回復。$');
+
+/// 攻撃を吸収して HP が回復した形（「X の攻撃→Y の HP が、N 回復！」）。ダメージではないので数えない。
+final _absorbed = RegExp(r'^(.+?)の(.+?)→(.+)のHPが、(\d+)回復！$');
 final _arrowDamage = RegExp(r'^→(マジックバースト！)?(.+)に、(\d+)ダメージ。$');
 final _arrowMiss = RegExp(r'^→(.+)に、ミス。$');
 final _arrowHeal = RegExp(r'^→(.+)のHPが、(\d+)回復。$');
+
+/// スピリットリンクなどの回復の形（「→X は、N HP 回復。」）。
+final _arrowHealHp = RegExp(r'^→(.+)は、(\d+)HP回復。$');
+
+/// 「→」の直後に付くことがある前置き。取り除いてから読む。
+const _resistPrefix = '→レジスト効果発動！';
 final _addDamage = RegExp(r'^追加ダメージ→(.+)に、(\d+)ダメージ。$');
+
+/// 追加効果の HP 吸収は、敵の HP を削るので追加ダメージとして数える。
+/// MP・TP の吸収や弱体の追加効果は数えない（[_addEffect] で文脈として読む）。
+final _addDrain = RegExp(r'^追加効果→(.+)のHPを(\d+)吸収した。$');
+final _addEffect = RegExp(r'^追加効果→');
 final _skillchain = RegExp(r'^技連携・(.+?)→(.+)に、(\d+)ダメージ。$');
 final _wearOff = RegExp(r'^(.+?)は、(.+)(の効果がきれた|状態から回復した)。$');
-final _notCombat = RegExp(r'^(装備セット\d+を実行しました。|ハッピーパワー「)');
+final _notCombat = RegExp(
+  r'^(装備セット\d+を実行しました。|ハッピーパワー「|エミネンス・レコード：)'
+  r'|コマンドが実行できない。$|を手にいれた！$|』を受領しました。$',
+);
 final _combatHint = RegExp(r'ダメージ|ミス|回復|倒した|唱えた|実行|構え|発動|効果|状態');
 
 /// ログの行を順に受け取り、戦闘の事実に変換する。ウィンドウごとに 1 つ使う。
 class CombatParser {
   final Map<int, _Context> _contexts = {};
-  final Set<String> _readied = {};
+
+  /// 構えた WS（行動者と技名）と、まだ実行していない回数。同じ WS を続けて構えることがある。
+  final Map<String, int> _readied = {};
 
   /// 対象ごとの直近の通常攻撃の行動者（追加ダメージの行動者の推定に使う）。
   final Map<String, String> _lastMeleeActor = {};
@@ -193,16 +222,31 @@ class CombatParser {
       final ctx = _newContext(line, m!.group(1)!, 'melee', 'counter');
       return _hit(line, ctx, m.group(2)!, int.parse(m.group(3)!));
     }
+    if ((m = _counterHit.firstMatch(t)) != null) {
+      final ctx = _newContext(line, m!.group(1)!, 'melee', 'counter');
+      return _hit(line, ctx, m.group(2)!, int.parse(m.group(3)!));
+    }
     if ((m = _execute.firstMatch(t)) != null) {
       final actor = m!.group(1)!;
       final name = m.group(2)!;
-      final isWs = _readied.remove('$actor\u0000$name');
+      final isWs = _takeReadied('$actor\u0000$name');
       _newContext(line, actor, isWs ? 'ws' : 'ja', isWs ? 'ws' : 'ja', name: name);
       return (LineCategory.context, const []);
     }
     if ((m = _ready.firstMatch(t)) != null) {
-      _readied.add('${m!.group(1)}\u0000${m.group(2)}');
+      _readied.update('${m!.group(1)}\u0000${m.group(2)}', (n) => n + 1, ifAbsent: () => 1);
       return (LineCategory.context, const []);
+    }
+    if ((m = _inlineExecute.firstMatch(t)) != null) {
+      final actor = m!.group(1)!;
+      final name = m.group(2)!;
+      final isWs = _takeReadied('$actor\u0000$name');
+      _newContext(line, actor, isWs ? 'ws' : 'ja', isWs ? 'ws' : 'ja', name: name);
+      return _arrow(line, '→${m.group(3)}');
+    }
+    if ((m = _inlineFire.firstMatch(t)) != null) {
+      _newContext(line, m!.group(1)!, 'spell', 'spell', name: m.group(2));
+      return _arrow(line, '→${m.group(3)}');
     }
     if ((m = _castStart.firstMatch(t)) != null) {
       return (LineCategory.context, const []);
@@ -232,7 +276,7 @@ class CombatParser {
       final ctx = _newContext(line, m!.group(1)!, 'ja', 'ja', name: m.group(2));
       return _hit(line, ctx, m.group(3)!, int.parse(m.group(4)!));
     }
-    if (_directOther.hasMatch(t)) {
+    if (_directOther.hasMatch(t) || _absorbed.hasMatch(t)) {
       return (LineCategory.context, const []);
     }
     if ((m = _spellFire.firstMatch(t)) != null) {
@@ -240,33 +284,7 @@ class CombatParser {
       return (LineCategory.context, const []);
     }
 
-    if (t.startsWith('→')) {
-      final ctx = _contexts[line.messageId] ?? _continued(line);
-      if (ctx == null) {
-        // 対象ごとにメッセージ番号が分かれる効果の行（「→X は、ランパートの効果。」）は
-        // 数値を持たないので文脈として扱う。数値を持つ行は直前の行が欠けている。
-        if (_arrowDamage.hasMatch(t) || _arrowMiss.hasMatch(t) || _arrowHeal.hasMatch(t)) {
-          return (LineCategory.unparsed, const []);
-        }
-        return (_combatHint.hasMatch(t) ? LineCategory.context : LineCategory.other, const []);
-      }
-      if (identical(ctx, _chainCtx)) {
-        _chainMsg = line.messageId;
-        _chainMode = line.mode;
-      }
-      if ((m = _arrowDamage.firstMatch(t)) != null) {
-        final mb = m!.group(1) != null;
-        return _hit(line, ctx, m.group(2)!, int.parse(m.group(3)!), magicBurst: mb);
-      }
-      if ((m = _arrowMiss.firstMatch(t)) != null) {
-        return _miss(line, ctx, m!.group(1)!);
-      }
-      if ((m = _arrowHeal.firstMatch(t)) != null) {
-        return _heal(line, ctx, m!.group(1)!, int.parse(m.group(2)!));
-      }
-      // 状態変化・効果など。集計する数値はない。
-      return (LineCategory.context, const []);
-    }
+    if (t.startsWith('→')) return _arrow(line, t);
 
     if ((m = _addDamage.firstMatch(t)) != null) {
       final target = m!.group(1)!;
@@ -279,6 +297,18 @@ class CombatParser {
         actionType: 'melee',
       );
     }
+    if ((m = _addDrain.firstMatch(t)) != null) {
+      final target = m!.group(1)!;
+      return _inferred(
+        line,
+        target,
+        int.parse(m.group(2)!),
+        actor: _lastMeleeActor[target],
+        stat: 'add',
+        actionType: 'melee',
+      );
+    }
+    if (_addEffect.hasMatch(t)) return (LineCategory.context, const []);
     if ((m = _skillchain.firstMatch(t)) != null) {
       final target = m!.group(2)!;
       return _inferred(
@@ -297,6 +327,52 @@ class CombatParser {
       return (LineCategory.other, const []);
     }
     return (LineCategory.unparsed, const []);
+  }
+
+  /// 構えた WS なら、その回数を 1 つ減らして true を返す。
+  bool _takeReadied(String key) {
+    final n = _readied[key];
+    if (n == null) return false;
+    if (n <= 1) {
+      _readied.remove(key);
+    } else {
+      _readied[key] = n - 1;
+    }
+    return true;
+  }
+
+  /// 「→」で始まる対象の行を、同じメッセージ番号の見出し（または範囲攻撃の続き）につないで読む。
+  (LineCategory, List<CombatEvent>) _arrow(LogLine line, String text) {
+    final t = text.startsWith(_resistPrefix) ? '→${text.substring(_resistPrefix.length)}' : text;
+    RegExpMatch? m;
+    final ctx = _contexts[line.messageId] ?? _continued(line);
+    if (ctx == null) {
+      // 対象ごとにメッセージ番号が分かれる効果の行（「→X は、ランパートの効果。」）は
+      // 数値を持たないので文脈として扱う。数値を持つ行は直前の行が欠けている。
+      if (_arrowDamage.hasMatch(t) ||
+          _arrowMiss.hasMatch(t) ||
+          _arrowHeal.hasMatch(t) ||
+          _arrowHealHp.hasMatch(t)) {
+        return (LineCategory.unparsed, const []);
+      }
+      return (_combatHint.hasMatch(t) ? LineCategory.context : LineCategory.other, const []);
+    }
+    if (identical(ctx, _chainCtx)) {
+      _chainMsg = line.messageId;
+      _chainMode = line.mode;
+    }
+    if ((m = _arrowDamage.firstMatch(t)) != null) {
+      final mb = m!.group(1) != null;
+      return _hit(line, ctx, m.group(2)!, int.parse(m.group(3)!), magicBurst: mb);
+    }
+    if ((m = _arrowMiss.firstMatch(t)) != null) {
+      return _miss(line, ctx, m!.group(1)!);
+    }
+    if ((m = _arrowHeal.firstMatch(t) ?? _arrowHealHp.firstMatch(t)) != null) {
+      return _heal(line, ctx, m!.group(1)!, int.parse(m.group(2)!));
+    }
+    // 状態変化・効果など。集計する数値はない。
+    return (LineCategory.context, const []);
   }
 
   /// 範囲攻撃の 2 体目以降は、対象ごとにメッセージ番号が 1 つずつ増え、矢印の行だけが続く。
