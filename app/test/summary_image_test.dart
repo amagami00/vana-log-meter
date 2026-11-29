@@ -1,0 +1,50 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vana_log_core/vana_log_core.dart';
+import 'package:vana_log_meter/src/summary_image.dart';
+
+import '../../packages/vana_log_core/test/helpers.dart';
+
+List<CombatEvent> feed(List<(String, int, int)> lines) {
+  final p = CombatParser();
+  var n = 0;
+  return [
+    for (final (text, mode, msg) in lines) ...p.add(logLine(text, mode: mode, msg: msg, line: ++n)),
+  ];
+}
+
+void main() {
+  final events = feed([
+    ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+    ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 2),
+  ]);
+  final roster = Roster()..addAll(events);
+  final summaries = summarize(events, roster);
+
+  test('値が何もない列は省き、名前・与ダメージ・割合・DPS は残す', () {
+    final t = summaryImageTable(summaries, (n) => n == 'Alice' ? 'PC #1' : n);
+    expect(t.header.take(4), ['名前', '与ダメージ', '割合', 'DPS']);
+    expect(t.header, contains('通常攻撃'));
+    expect(t.header, isNot(contains('魔法')));
+    expect(t.header, isNot(contains('MB')));
+    expect(t.numeric.first, isFalse);
+    expect(t.rows.first.take(4), ['PC #1', '100', '66.7%', '–']);
+    expect(t.rows.every((r) => r.length == t.header.length), isTrue);
+  });
+
+  test('見出しは選んだ敵と戦闘時間・人数', () {
+    expect(summaryImageTitle(const []), 'すべての敵');
+    expect(summaryImageTitle(['A', 'B']), 'A、B');
+    expect(summaryImageTitle(['A', 'B', 'C', 'D', 'E']), 'A、B、C ほか 2 体');
+    expect(summaryImageSubtitle(const Duration(seconds: 75), 3), '戦闘時間 1 分 15 秒　3 人');
+    expect(summaryImageSubtitle(Duration.zero, 1), '1 人');
+  });
+
+  test('PNG に描く', () async {
+    final png = await renderSummaryImage(
+      summaryImageTable(summaries, (n) => n),
+      title: 'Goblin',
+      subtitle: '2 人',
+    );
+    expect(png.take(8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  });
+}

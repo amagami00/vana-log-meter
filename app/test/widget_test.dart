@@ -64,6 +64,23 @@ void main() {
     expect(copied, startsWith('名前\t与ダメージ'));
     expect(copied, contains('Alice\t120\t100.0%'));
 
+    Uint8List? image;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('pasteboard'),
+      (call) async {
+        if (call.method == 'writeImage') image = call.arguments as Uint8List;
+        return null;
+      },
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.text('画像でコピー'));
+      // 描画は実時間で進むので、終わるまで待つ。
+      for (var i = 0; i < 100 && image == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    expect(image?.take(4), [0x89, 0x50, 0x4E, 0x47]);
+
     await tester.tap(find.text('ログ'));
     await tester.pumpAndSettle();
     expect(find.text('Aliceの攻撃→Goblinに、120ダメージ。'), findsOneWidget);
