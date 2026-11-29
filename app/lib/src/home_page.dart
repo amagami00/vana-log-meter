@@ -345,20 +345,29 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(width: 8),
                       // 画面の表示だけを切り替える（CSV は実名のまま）ので、監視中も使える。
+                      // 文字を押しても切り替わるよう、行全体を押せるようにする。
                       Tooltip(
                         message: '画面の名前だけをジョブ表記に置き換える。CSV は名前のまま書く',
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Switch(
-                              value: _s.anonymize,
-                              onChanged: (v) => setState(() => _s.anonymize = v),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => setState(() => _s.anonymize = !_s.anonymize),
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Switch(
+                                  value: _s.anonymize,
+                                  onChanged: (v) => setState(() => _s.anonymize = v),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text('名前を隠す'),
+                              ],
                             ),
-                            const Text('名前を隠す'),
-                          ],
+                          ),
                         ),
                       ),
-                      TextButton.icon(
+                      OutlinedButton.icon(
                         onPressed: _editJobs,
                         icon: const Icon(Icons.badge_outlined),
                         label: const Text('ジョブ表記'),
@@ -506,14 +515,12 @@ class _HomePageState extends State<HomePage> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: _DirRow(
-                          label: 'フィルタ',
-                          hint: 'フィルタセット（*.json）を置くフォルダを選んでください',
-                          path: _s.filterDir,
-                          onPick: _pickFilterDir,
-                        ),
+                      _DirRow(
+                        label: 'フィルタ',
+                        icon: Icons.filter_alt_outlined,
+                        hint: 'フィルタセット（*.json）を置くフォルダを選んでください',
+                        path: _s.filterDir,
+                        onPick: _pickFilterDir,
                       ),
                       Expanded(
                         child: FilterSetsTab(
@@ -527,88 +534,109 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                   ),
+                  // 横に広い窓でもスイッチと説明が離れないよう、幅を抑えて左に寄せる。
+                  // スクロールは窓の幅いっぱいで受け、中身だけを左に寄せる。
                   ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    padding: const EdgeInsets.only(bottom: 16),
                     children: [
-                      // 監視中に変えると 1 回の記録が複数のファイルに分かれるため、停止中だけ変えられる。
-                      if (locked)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            '監視中は変更できません。停止してから変更してください',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: Theme.of(context).colorScheme.error),
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 監視中に変えると 1 回の記録が複数のファイルに分かれるため、停止中だけ変えられる。
+                              if (locked)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                                  child: Card.filled(
+                                    color: Theme.of(context).colorScheme.errorContainer,
+                                    margin: EdgeInsets.zero,
+                                    child: ListTile(
+                                      leading: Icon(
+                                        Icons.lock_outline,
+                                        color: Theme.of(context).colorScheme.onErrorContainer,
+                                      ),
+                                      title: Text(
+                                        '監視中は変更できません。停止してから変更してください',
+                                        style: TextStyle(
+                                          color: Theme.of(context).colorScheme.onErrorContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              const _SectionHeader('読み込み'),
+                              // フォルダの問題は、どのタブでも見える上の欄に出す。
+                              _DirRow(
+                                label: 'ログのフォルダ',
+                                icon: Icons.folder_outlined,
+                                path: _s.inputDir,
+                                onPick: locked ? null : _pickInput,
+                              ),
+                              SwitchListTile(
+                                secondary: const Icon(Icons.history),
+                                title: const Text('開始時に過去のログも読む'),
+                                value: _s.includePast,
+                                onChanged: locked
+                                    ? null
+                                    : (v) => setState(() => _s.includePast = v),
+                              ),
+                              const Divider(),
+                              const _SectionHeader('記録'),
+                              _DirRow(
+                                label: '出力先',
+                                icon: Icons.save_alt,
+                                hint: 'CSV を記録するフォルダを選んでください',
+                                path: _s.outputDir,
+                                onPick: locked ? null : _pickOutput,
+                              ),
+                              SwitchListTile(
+                                secondary: const Icon(Icons.table_view_outlined),
+                                title: const Text('CSV に記録する'),
+                                value: _s.exportCsv,
+                                onChanged: locked ? null : (v) => setState(() => _s.exportCsv = v),
+                              ),
+                              SwitchListTile(
+                                secondary: const Icon(Icons.subject),
+                                title: const Text('生ログの TSV も書く'),
+                                subtitle: const Text('読めなかった行の確認・解析し直し用。CSV に記録するときだけ書く'),
+                                value: _s.exportRaw,
+                                // CSV に記録しないなら書かないので、変えられなくする。
+                                onChanged: locked || !_s.exportCsv
+                                    ? null
+                                    : (v) => setState(() => _s.exportRaw = v),
+                              ),
+                              SwitchListTile(
+                                secondary: const Icon(Icons.calendar_today_outlined),
+                                title: const Text('年月日（YYYYMMDD）のフォルダに分ける'),
+                                value: _s.dateFolder,
+                                onChanged: locked ? null : (v) => setState(() => _s.dateFolder = v),
+                              ),
+                              const Divider(),
+                              const _SectionHeader('集計表と画像に出す列'),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(
+                                  '名前と与ダメージは常に出す。画像では、値がない列も省く。'
+                                  '集計のコピー（表計算用）は全列のまま。監視中も変えられる',
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                child: _ColumnChooser(
+                                  hidden: _s.hiddenColumns,
+                                  onChanged: (v) => setState(() => _s.hiddenColumns = v),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      // フォルダの問題は、どのタブでも見える上の欄に出す。
-                      _DirRow(
-                        label: 'ログのフォルダ',
-                        path: _s.inputDir,
-                        onPick: locked ? null : _pickInput,
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Switch(
-                            value: _s.includePast,
-                            onChanged: locked ? null : (v) => setState(() => _s.includePast = v),
-                          ),
-                          const Text('開始時に過去のログも読む'),
-                        ],
-                      ),
-                      const Divider(height: 24),
-                      _DirRow(
-                        label: '出力先',
-                        hint: 'CSV を記録するフォルダを選んでください',
-                        path: _s.outputDir,
-                        onPick: locked ? null : _pickOutput,
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Switch(
-                            value: _s.exportCsv,
-                            onChanged: locked ? null : (v) => setState(() => _s.exportCsv = v),
-                          ),
-                          const Text('CSV に記録する'),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(left: 24),
-                        child: Row(
-                          children: [
-                            Switch(
-                              value: _s.exportRaw,
-                              // CSV に記録しないなら書かないので、変えられなくする。
-                              onChanged: locked || !_s.exportCsv
-                                  ? null
-                                  : (v) => setState(() => _s.exportRaw = v),
-                            ),
-                            const Text('生ログの TSV も書く（読めなかった行の確認・解析し直し用）'),
-                          ],
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Switch(
-                            value: _s.dateFolder,
-                            onChanged: locked ? null : (v) => setState(() => _s.dateFolder = v),
-                          ),
-                          const Text('年月日（YYYYMMDD）のフォルダに分ける'),
-                        ],
-                      ),
-                      const Divider(height: 24),
-                      Text('集計表と画像に出す列', style: Theme.of(context).textTheme.titleSmall),
-                      const SizedBox(height: 4),
-                      Text(
-                        '名前と与ダメージは常に出す。画像では、値がない列も省く。集計のコピー（表計算用）は全列のまま',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: Theme.of(context).colorScheme.outline),
-                      ),
-                      const SizedBox(height: 8),
-                      _ColumnChooser(
-                        hidden: _s.hiddenColumns,
-                        onChanged: (v) => setState(() => _s.hiddenColumns = v),
                       ),
                     ],
                   ),
@@ -651,9 +679,16 @@ typedef _View = ({
 });
 
 class _DirRow extends StatelessWidget {
-  const _DirRow({required this.label, this.hint = '未選択', required this.path, required this.onPick});
+  const _DirRow({
+    required this.label,
+    required this.icon,
+    this.hint = '未選択',
+    required this.path,
+    required this.onPick,
+  });
 
   final String label;
+  final IconData icon;
   final String hint;
   final String? path;
 
@@ -663,21 +698,34 @@ class _DirRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      children: [
-        SizedBox(width: 110, child: Text(label, style: theme.textTheme.labelLarge)),
-        Expanded(
-          child: Text(
-            path ?? hint,
-            overflow: TextOverflow.ellipsis,
-            style: path == null
-                ? theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline)
-                : theme.textTheme.bodyMedium,
-          ),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(onPressed: onPick, child: const Text('選択…')),
-      ],
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: Text(
+        path ?? hint,
+        overflow: TextOverflow.ellipsis,
+        style: path == null ? TextStyle(color: theme.colorScheme.outline) : null,
+      ),
+      trailing: OutlinedButton(onPressed: onPick, child: const Text('選択…')),
+    );
+  }
+}
+
+/// 設定の区画の見出し。
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary),
+      ),
     );
   }
 }
