@@ -49,6 +49,9 @@ List<String> describe(List<ActorSummary> list, [String Function(String)? display
       s.addDamage,
       s.scDamage,
       s.heal,
+      s.damageTaken,
+      s.defeats,
+      s.deaths,
       s.dps?.toStringAsFixed(3),
     ].join('|'),
 ];
@@ -71,6 +74,8 @@ void main() {
       ('Aliceの攻撃。クリティカル！', 0x14, 6),
       ('→Orcに、200ダメージ。', 0x14, 6),
       ('Orcの攻撃→Aliceに、40ダメージ。', 0x20, 7),
+      ('Aliceは、Goblinを倒した。', 0x14, 8),
+      ('Orcは、Bobを倒した。', 0x20, 9),
     ],
   ];
   final times = [null, t0, t0.add(const Duration(milliseconds: 3500))];
@@ -89,6 +94,9 @@ void main() {
     expect(log.eventCount, rec.live.count);
     // Bob の WS（500）と通常攻撃（50）の両方を数える。
     expect(log.summary.summaries().firstWhere((s) => s.name == 'Bob').damage, 550);
+    final alice = log.summary.summaries().firstWhere((s) => s.name == 'Alice');
+    expect((alice.damageTaken, alice.defeats, alice.deaths), (40, 1, 0));
+    expect(log.summary.summaries().firstWhere((s) => s.name == 'Bob').deaths, 1);
     expect(log.sources, ['a.csv']);
   });
 
@@ -115,6 +123,8 @@ void main() {
       'CarolのBaz→AliceのHPが、300回復。',
       '→Orcに、200ダメージ。',
       'Orcの攻撃→Aliceに、40ダメージ。',
+      'Aliceは、Goblinを倒した。',
+      'Orcは、Bobを倒した。',
     ]);
     expect(log.combatLines.first.observedAt, isNull);
     // 時刻の間隔は elapsed（ミリ秒）で戻る。絶対時刻は time 列が秒単位のため 1 秒未満ずれうる。
@@ -211,7 +221,7 @@ void main() {
       expect(log.summary.timeOf(), rec.live.timeOf());
       expect(log.eventCount, rec.live.count);
       expect(log.names, containsAll(['Alice', 'Bob', 'Goblin', 'Orc']));
-      expect(log.combatLines.length, 9);
+      expect(log.combatLines.length, 11);
       expect(log.combatLines.first.observedAt, isNull);
       expect(log.combatLines.last.observedAt, s0.add(const Duration(seconds: 3)));
       expect(log.combatLines.first.line.lineNo, 1);

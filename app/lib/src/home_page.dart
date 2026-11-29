@@ -727,6 +727,12 @@ class _SummaryTable extends StatelessWidget {
             DataColumn(label: Text('追加'), numeric: true),
             DataColumn(label: Text('技連携'), numeric: true),
             DataColumn(label: Text('回復'), numeric: true),
+            DataColumn(
+              label: Tooltip(message: '敵から受けたダメージ。見出しの行が見当たらない範囲攻撃の分は入らない', child: Text('被ダメージ')),
+              numeric: true,
+            ),
+            DataColumn(label: Text('撃破'), numeric: true),
+            DataColumn(label: Text('戦闘不能'), numeric: true),
           ],
           rows: [
             for (final s in summaries)
@@ -751,6 +757,9 @@ class _SummaryTable extends StatelessWidget {
                   num(_n(s.addDamage)),
                   num(_n(s.scDamage)),
                   num(_n(s.heal)),
+                  num(_n(s.damageTaken)),
+                  num(_n(s.defeats)),
+                  num(_n(s.deaths)),
                 ],
               ),
           ],

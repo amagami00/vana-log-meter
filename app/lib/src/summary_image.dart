@@ -37,6 +37,9 @@ SummaryImageTable summaryImageTable(List<ActorSummary> summaries, String Functio
         formatInt(s.addDamage),
         formatInt(s.scDamage),
         formatInt(s.heal),
+        formatInt(s.damageTaken),
+        formatInt(s.defeats),
+        formatInt(s.deaths),
       ],
   ];
   final cols = [

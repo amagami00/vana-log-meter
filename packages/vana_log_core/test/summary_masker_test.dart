@@ -80,6 +80,31 @@ void main() {
     }
   });
 
+  test('被ダメージ・撃破・戦闘不能を受けた側・倒した側に数え、敵で絞っても数える', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Goblinの攻撃→Aliceに、40ダメージ。', 0x20, 2),
+      ('Orcの攻撃→Bobに、30ダメージ。', 0x20, 3),
+      ('Orcの攻撃→Bobに、ミス。', 0x20, 4),
+      ('Aliceは、Goblinを倒した。', 0x14, 5),
+      ('Orcは、Bobを倒した。', 0x20, 6),
+    ]);
+    final a = SummaryAccumulator()..add(ev, Roster()..addAll(ev));
+    ActorSummary by(List<ActorSummary> l, String n) => l.firstWhere((s) => s.name == n);
+    final all = a.summaries();
+    expect([for (final s in all) s.name], ['Alice', 'Bob']);
+    expect(
+      (by(all, 'Alice').damageTaken, by(all, 'Alice').defeats, by(all, 'Alice').deaths),
+      (40, 1, 0),
+    );
+    expect((by(all, 'Bob').damage, by(all, 'Bob').damageTaken, by(all, 'Bob').deaths), (0, 30, 1));
+    final goblin = a.summaries(enemies: ['Goblin']);
+    expect((by(goblin, 'Alice').damageTaken, by(goblin, 'Alice').defeats), (40, 1));
+    expect(goblin.any((s) => s.name == 'Bob'), isFalse);
+    final orc = a.summaries(enemies: ['Orc']);
+    expect((by(orc, 'Bob').damageTaken, by(orc, 'Bob').deaths), (30, 1));
+  });
+
   test('敵で絞り込む', () {
     final ev = feed([
       ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),

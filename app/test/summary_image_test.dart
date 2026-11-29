@@ -31,6 +31,19 @@ void main() {
     expect(t.rows.every((r) => r.length == t.header.length), isTrue);
   });
 
+  test('被ダメージ・撃破・戦闘不能は値があれば見出しと同じ位置に出す', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Goblinの攻撃→Aliceに、40ダメージ。', 0x20, 2),
+      ('Aliceは、Goblinを倒した。', 0x14, 3),
+    ]);
+    final t = summaryImageTable(summarize(ev, Roster()..addAll(ev)), (n) => n);
+    final row = t.rows.single;
+    expect(row[t.header.indexOf('被ダメージ')], '40');
+    expect(row[t.header.indexOf('撃破')], '1');
+    expect(t.header, isNot(contains('戦闘不能')));
+  });
+
   test('見出しは選んだ敵と戦闘時間・人数', () {
     expect(summaryImageTitle(const []), 'すべての敵');
     expect(summaryImageTitle(['A', 'B']), 'A、B');

@@ -31,6 +31,15 @@ class ActorSummary {
   final String name;
   int damage = 0;
 
+  /// 敵から受けたダメージ（見出しの行が見当たらない範囲攻撃の分は入らない）。
+  int damageTaken = 0;
+
+  /// 敵を倒した回数。
+  int defeats = 0;
+
+  /// 敵に倒された回数。
+  int deaths = 0;
+
   int meleeHits = 0;
   int meleeMisses = 0;
   int meleeCrits = 0;
@@ -114,6 +123,9 @@ class ActorSummary {
 
   void _addFrom(ActorSummary o) {
     damage += o.damage;
+    damageTaken += o.damageTaken;
+    defeats += o.defeats;
+    deaths += o.deaths;
     meleeHits += o.meleeHits;
     meleeMisses += o.meleeMisses;
     meleeCrits += o.meleeCrits;
@@ -282,8 +294,17 @@ class _Scope {
   }
 
   void add(CombatEvent e, String side, bool Function(String name) isEnemy) {
-    if (e.actor.isEmpty) return;
     ActorSummary of(String n) => byName.putIfAbsent(n, () => ActorSummary(n));
+    if (side == 'defense') {
+      // 受けた側（味方）に数える。行動者が推定できない追加ダメージ・技連携も含める。
+      if (e.stat == 'defeat') {
+        of(e.target).deaths++;
+      } else {
+        of(e.target).damageTaken += e.damage ?? 0;
+      }
+      return;
+    }
+    if (e.actor.isEmpty) return;
     if (e.stat == 'heal') {
       // 殴らない回復役は味方の名簿に入らないため、敵でなければ味方とみなす。
       if (!isEnemy(e.actor)) of(e.actor).heal += e.heal ?? 0;
@@ -291,6 +312,10 @@ class _Scope {
     }
     if (side != 'offense') return;
     final s = of(e.actor);
+    if (e.stat == 'defeat') {
+      s.defeats++;
+      return;
+    }
     final d = e.damage ?? 0;
     s.damage += d;
     if (e.observedAt != null) s.timedDamage += d;
@@ -364,6 +389,9 @@ const summaryColumns = [
   '追加',
   '技連携',
   '回復',
+  '被ダメージ',
+  '撃破',
+  '戦闘不能',
 ];
 
 /// 集計表をタブ区切りの文字列にする（表計算ソフトにそのまま貼れる形）。
@@ -392,6 +420,9 @@ String summaryToTsv(List<ActorSummary> summaries, {String Function(String)? disp
       '${s.addDamage}',
       '${s.scDamage}',
       '${s.heal}',
+      '${s.damageTaken}',
+      '${s.defeats}',
+      '${s.deaths}',
     ];
     b.writeln(cells.join('\t'));
   }

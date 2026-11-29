@@ -91,6 +91,9 @@ class ActorDetailPanel extends StatelessWidget {
                   ('DPS', s.dps == null ? '–' : s.dps!.toStringAsFixed(1)),
                   ('戦闘時間', formatDuration(time)),
                   if (s.heal > 0) ('回復', formatInt(s.heal)),
+                  if (s.damageTaken > 0) ('被ダメージ', formatInt(s.damageTaken)),
+                  if (s.defeats > 0) ('撃破', formatInt(s.defeats)),
+                  if (s.deaths > 0) ('戦闘不能', formatInt(s.deaths)),
                 ]),
                 if (breakdown.isNotEmpty) ...[
                   _heading(context, '与ダメージの内訳'),
