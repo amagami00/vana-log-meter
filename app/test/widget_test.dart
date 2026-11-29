@@ -236,7 +236,7 @@ void main() {
             .every((b) => (b.onPressed != null) == on);
     bool allEnabled() => enabled(true);
     bool allDisabled() => enabled(false);
-    expect(tester.widgetList(inTab(find.byType(Switch))).length, 3);
+    expect(tester.widgetList(inTab(find.byType(Switch))).length, 4);
     expect(allEnabled(), isTrue);
 
     await tester.tap(find.text('開始'));
@@ -272,6 +272,31 @@ void main() {
     final day = r.stamp.substring(0, 8); // ファイル名の日時と同じ日付
     expect(r.file.parent.path, '${dir.path}/out${Platform.pathSeparator}$day');
     expect(r.file.existsSync(), isTrue);
+    monitor.stop();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('生ログの TSV を書かない設定なら、CSV だけ書く', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('vana_log_noraw_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/1_0.log').writeAsBytesSync(
+      logFile([lineBytes((mode: 0x14, msg: 1, line: 1, body: sjis('Aliceの攻撃→Goblinに、120ダメージ。')))]),
+    );
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    expect(settings.exportRaw, isTrue);
+    settings
+      ..inputDir = dir.path
+      ..outputDir = '${dir.path}/out'
+      ..exportRaw = false;
+    final monitor = LogMonitor();
+    await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    final r = monitor.recorder!;
+    expect(r.file.existsSync(), isTrue);
+    expect(r.linesFile.existsSync(), isFalse);
+    expect(find.textContaining('戦闘の行'), findsNothing);
     monitor.stop();
     await tester.pump(const Duration(seconds: 1));
   });
