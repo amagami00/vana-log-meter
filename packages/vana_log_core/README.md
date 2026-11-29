@@ -30,6 +30,7 @@ dart run bin/vana_log.dart -i <TEMP のディレクトリ> -o <出力先> [-w 1|
   `LogSession(window: bothWindows)` はこれを使い、両方を重複なく番号順にまとめて集計する（`WindowMerger`）。
 - 一括読み込みでは `time` / `elapsed` が空になる（監視中に観測した時刻だけを入れる）。
 - 同名の敵を区別できない。
+- 被ダメージは、見出しにつながらない矢印の行（範囲攻撃の一部）の分を数えない。
 
 ## CP932 の変換表
 

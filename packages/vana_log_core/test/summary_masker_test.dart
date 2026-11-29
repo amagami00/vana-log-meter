@@ -80,6 +80,60 @@ void main() {
     }
   });
 
+  test('被ダメージ・撃破・戦闘不能を受けた側・倒した側に数え、敵で絞っても数える', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Goblinの攻撃→Aliceに、40ダメージ。', 0x20, 2),
+      ('Orcの攻撃→Bobに、30ダメージ。', 0x20, 3),
+      ('Orcの攻撃→Bobに、ミス。', 0x20, 4),
+      ('Aliceは、Goblinを倒した。', 0x14, 5),
+      ('Orcは、Bobを倒した。', 0x20, 6),
+    ]);
+    final a = SummaryAccumulator()..add(ev, Roster()..addAll(ev));
+    ActorSummary by(List<ActorSummary> l, String n) => l.firstWhere((s) => s.name == n);
+    final all = a.summaries();
+    expect([for (final s in all) s.name], ['Alice', 'Bob']);
+    expect(
+      (by(all, 'Alice').damageTaken, by(all, 'Alice').defeats, by(all, 'Alice').deaths),
+      (40, 1, 0),
+    );
+    expect((by(all, 'Bob').damage, by(all, 'Bob').damageTaken, by(all, 'Bob').deaths), (0, 30, 1));
+    final goblin = a.summaries(enemies: ['Goblin']);
+    expect((by(goblin, 'Alice').damageTaken, by(goblin, 'Alice').defeats), (40, 1));
+    expect(goblin.any((s) => s.name == 'Bob'), isFalse);
+    final orc = a.summaries(enemies: ['Orc']);
+    expect((by(orc, 'Bob').damageTaken, by(orc, 'Bob').deaths), (30, 1));
+  });
+
+  test('魅了された味方の攻撃は受けた側の被ダメージ・戦闘不能に数え、与ダメージ・撃破には数えない', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 2),
+      ('Aliceの攻撃→Bobに、30ダメージ。', 0x14, 3),
+      ('Aliceは、Bobを倒した。', 0x14, 4),
+    ]);
+    final s = summarize(ev, Roster()..addAll(ev));
+    final alice = s.firstWhere((x) => x.name == 'Alice');
+    final bob = s.firstWhere((x) => x.name == 'Bob');
+    expect((alice.damage, alice.defeats), (100, 0));
+    expect((bob.damageTaken, bob.deaths), (30, 1));
+  });
+
+  test('「〜に倒された」の行も、倒された側の戦闘不能に数える', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 2),
+      ('Goblinの攻撃→Bobに、40ダメージ。', 0x20, 3),
+      ('Bobは、Goblinに倒された…。', 0x24, 4),
+      ('Aliceは、Bobに倒された…。', 0x24, 5),
+    ]);
+    final s = summarize(ev, Roster()..addAll(ev));
+    final alice = s.firstWhere((x) => x.name == 'Alice');
+    final bob = s.firstWhere((x) => x.name == 'Bob');
+    expect((alice.deaths, alice.defeats), (1, 0));
+    expect((bob.deaths, bob.defeats), (1, 0));
+  });
+
   test('敵で絞り込む', () {
     final ev = feed([
       ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),

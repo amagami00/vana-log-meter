@@ -139,6 +139,17 @@ void main() {
     expect(e[1].target, 'Alice');
   });
 
+  test('倒された側から書いた撃破は、行動者を倒した側にそろえる', () {
+    final e = run(CombatParser(), [
+      ('Aliceは、Goblinに倒された…。', 0x24, 1),
+      ('Bobは、Aliceに倒された。', 0x24, 2),
+    ]);
+    expect(e.map((x) => (x.actor, x.target, x.stat)), [
+      ('Goblin', 'Alice', 'defeat'),
+      ('Alice', 'Bob', 'defeat'),
+    ]);
+  });
+
   test('戦闘以外の行・効果切れ・チャットは事実にしない', () {
     final p = CombatParser();
     final e = run(p, [
