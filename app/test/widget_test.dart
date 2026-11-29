@@ -268,6 +268,33 @@ void main() {
     monitor.dispose();
   });
 
+  testWidgets('小さい窓でも、監視中の設定タブとフィルタのタブがはみ出さない', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('vana_log_small_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/1_0.log').writeAsBytesSync(logFile([]));
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    settings.inputDir = dir.path;
+    final monitor = LogMonitor();
+    await tester.binding.setSurfaceSize(const Size(800, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    await tester.tap(find.text('設定'));
+    await tester.pumpAndSettle();
+    expect(find.text('監視中は変更できません。停止してから変更してください'), findsOneWidget);
+    // はみ出すと tester.takeException() に RenderFlex の例外が残る。
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('フィルタ').first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    monitor.stop();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('年月日のフォルダに分ける設定なら、出力先の下の YYYYMMDD に書く', (tester) async {
     final dir = Directory.systemTemp.createTempSync('vana_log_date_');
     addTearDown(() => dir.deleteSync(recursive: true));
