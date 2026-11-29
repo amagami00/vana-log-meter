@@ -68,7 +68,12 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('pasteboard'),
       (call) async {
-        if (call.method == 'writeImage') image = call.arguments as Uint8List;
+        if (call.method != 'writeImage') return null;
+        // Windows では PNG を一時ファイルに書き、そのパスを渡す。ほかの OS はバイト列を渡す。
+        final args = call.arguments;
+        image = args is Map
+            ? File(args['fileName'] as String).readAsBytesSync()
+            : args as Uint8List;
         return null;
       },
     );
