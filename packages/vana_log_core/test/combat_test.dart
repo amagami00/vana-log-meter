@@ -224,13 +224,21 @@ void main() {
     expect(r.isEnemy('Goblin'), isTrue);
   });
 
-  test('遠隔攻撃の命中とミス（本文の形は仮定）', () {
+  test('遠隔攻撃の命中とミス（「！」「！！」で終わる命中も読む）', () {
     final e = run(CombatParser(), [
       ('Aliceの遠隔攻撃→Goblinに、250ダメージ。', 0x14, 1),
       ('Aliceの遠隔攻撃→Goblinに、ミス。', 0x14, 2),
+      ('Aliceの遠隔攻撃→Goblinに、300ダメージ！', 0x14, 3),
+      ('Aliceの遠隔攻撃→Goblinに、400ダメージ！！', 0x14, 4),
     ]);
-    expect(e.map((x) => (x.actionType, x.stat)), [('ranged', 'ranged'), ('ranged', 'miss')]);
-    expect(e.first.damage, 250);
+    expect(e.map((x) => (x.actionType, x.stat)), [
+      ('ranged', 'ranged'),
+      ('ranged', 'miss'),
+      ('ranged', 'ranged'),
+      ('ranged', 'ranged'),
+    ]);
+    expect(e.map((x) => x.damage), [250, null, 300, 400]);
+    expect(e.any((x) => x.isCrit), isFalse);
     expect(Roster()..addAll(e), isA<Roster>().having((r) => r.isAlly('Alice'), 'ally', isTrue));
   });
 
@@ -244,5 +252,72 @@ void main() {
     expect(e.single.stat, 'miss');
     expect(e.single.actionName, 'Foo');
     expect(e.single.hitNo, 1);
+  });
+
+  test('同じ WS を続けて 2 回構えたら、2 回の実行をどちらも WS とする', () {
+    final e = run(CombatParser(), [
+      ('Aliceは、Fooの構え。', 0x14, 1),
+      ('Aliceは、Fooの構え。', 0x14, 2),
+      ('Aliceは、Fooを実行→Goblinに、ミス。', 0x72, 3),
+      ('Aliceは、Fooを実行。', 0x14, 4),
+      ('→Goblinに、500ダメージ。', 0x14, 4),
+      ('Aliceは、Fooを実行。', 0x14, 5),
+      ('→Goblinに、600ダメージ。', 0x14, 5),
+    ]);
+    expect(e.map((x) => (x.actionType, x.stat)), [('ws', 'miss'), ('ws', 'ws'), ('ja', 'ja')]);
+  });
+
+  test('見出しと最初の対象が 1 行の技・魔法は、その行と続く範囲の対象を読む', () {
+    final p = CombatParser();
+    final e = run(p, [
+      ('Aliceは、Barを実行→Goblinに、ミス。', 0x72, 1),
+      ('→Hobgoblinに、80ダメージ。', 0x14, 2),
+      ('Bobの土門の計が発動→Goblinに、0ダメージ。', 0x14, 3),
+    ]);
+    expect(e.map((x) => (x.actor, x.actionType, x.stat, x.target)), [
+      ('Alice', 'ja', 'miss', 'Goblin'),
+      ('Alice', 'ja', 'ja', 'Hobgoblin'),
+      ('Bob', 'spell', 'spell', 'Goblin'),
+    ]);
+    expect(p.counts[LineCategory.unparsed], 0);
+  });
+
+  test('レジストの前置きを除いて読み、「N HP 回復」の形も回復とする', () {
+    final e = run(CombatParser(), [
+      ('Aliceの土門の計が発動。', 0x14, 1),
+      ('→レジスト効果発動！Goblinに、50ダメージ。', 0x14, 1),
+      ('Aliceは、Bazを実行→Bobは、900HP回復。', 0x18, 2),
+    ]);
+    expect(e.map((x) => (x.stat, x.damage, x.heal)), [('spell', 50, null), ('heal', null, 900)]);
+    expect(e.last.target, 'Bob');
+  });
+
+  test('カウンターは攻撃を受けた側の反撃、追加効果の HP 吸収は追加ダメージとする', () {
+    final p = CombatParser();
+    final e = run(p, [
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('追加効果→GoblinのHPを30吸収した。', 0x14, 2),
+      ('追加効果→GoblinのMPを10吸収した。', 0x14, 3),
+      ('Aliceのカウンター→Goblinは、70ダメージ。', 0x14, 5),
+    ]);
+    expect(e.map((x) => (x.actor, x.stat, x.damage)), [
+      ('Alice', 'melee', 100),
+      ('Alice', 'add', 30),
+      ('Alice', 'counter', 70),
+    ]);
+    expect(e.last.target, 'Goblin');
+  });
+
+  test('攻撃を吸収した回復・報酬・コマンド不可の行は事実にも、読めない行にもしない', () {
+    final p = CombatParser();
+    final e = run(p, [
+      ('Aliceの攻撃→GoblinのHPが、50回復！', 0x2B, 1),
+      ('Aliceは、ポーションを手にいれた！', 0x7F, 2),
+      ('Goblinに近づかないとコマンドが実行できない。', 0x7A, 3),
+      ('Aliceは、Goblinにプロテスを唱えた。', 0x34, 4),
+      ('Aliceは、プロテスを唱えた。', 0x34, 5),
+    ]);
+    expect(e, isEmpty);
+    expect(p.counts[LineCategory.unparsed], 0);
   });
 }
