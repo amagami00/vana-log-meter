@@ -25,7 +25,8 @@ final List<SummaryColumn> summaryTableColumns = [
   (title: '通常攻撃', tooltip: null, cell: (s, c) => formatInt(s.meleeDamage)),
   (title: '命中率', tooltip: null, cell: (s, c) => formatPct(s.accuracy)),
   (title: 'クリ率', tooltip: null, cell: (s, c) => formatPct(s.critRate)),
-  (title: 'WS 回数', tooltip: null, cell: (s, c) => formatInt(s.wsCount)),
+  (title: 'WS 回数', tooltip: '命中した WS の回数（最初の対象に当たった回数）', cell: (s, c) => formatInt(s.wsCount)),
+  (title: 'WS 命中率', tooltip: 'WS が最初の対象に当たった割合', cell: (s, c) => formatPct(s.wsAccuracy)),
   (
     title: 'WS 平均',
     tooltip: null,
@@ -52,7 +53,7 @@ final List<SummaryColumn> summaryTableColumns = [
 const summaryColumnGroups = [
   ('与ダメージ', ['割合', 'DPS']),
   ('通常攻撃', ['通常攻撃', '命中率', 'クリ率']),
-  ('WS', ['WS 回数', 'WS 平均', 'WS 最大']),
+  ('WS', ['WS 回数', 'WS 命中率', 'WS 平均', 'WS 最大']),
   ('魔法', ['魔法', 'MB', 'MB 回数', 'MB 最大']),
   ('その他', ['追加', '技連携', '回復']),
   ('被弾・撃破', ['被ダメージ', '撃破', '戦闘不能']),
