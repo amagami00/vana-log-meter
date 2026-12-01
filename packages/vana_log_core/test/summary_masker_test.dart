@@ -278,6 +278,8 @@ void main() {
     expect(rows[1].take(3), ['PC #1', '1830', '97.3%']);
     expect(rows[1][3], ''); // 時刻がないので DPS は空欄
     expect(rows[1][5], '66.7%');
+    expect(rows[1][summaryColumns.indexOf('WS 命中率')], '100.0%'); // WS は 1 回で、外れなし
+    expect(rows[3][summaryColumns.indexOf('WS 命中率')], ''); // WS を撃っていない人は空欄
     expect(tsv, isNot(contains('Alice')));
   });
 }
