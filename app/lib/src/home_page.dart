@@ -248,6 +248,10 @@ class _HomePageState extends State<HomePage> {
     final scoped =
         view?.summary.summaries(enemies: chosenEnemies.isEmpty ? null : chosenEnemies) ??
         <ActorSummary>[];
+    // 選んだ敵との戦闘時間（詳細・画像・ステータスバーで同じ値を出す）。
+    final time =
+        view?.summary.timeOf(enemies: chosenEnemies.isEmpty ? null : chosenEnemies) ??
+        Duration.zero;
     final chosenPeople = _people.intersection({for (final s in scoped) s.name});
     // 割合は表示している人の合計に対して出す（コピーも同じ）。
     final summaries = chosenPeople.isEmpty
@@ -461,12 +465,7 @@ class _HomePageState extends State<HomePage> {
                                         summaries,
                                         display,
                                         title: summaryImageTitle(chosenEnemies),
-                                        subtitle: summaryImageSubtitle(
-                                          view!.summary.timeOf(
-                                            enemies: chosenEnemies.isEmpty ? null : chosenEnemies,
-                                          ),
-                                          summaries.length,
-                                        ),
+                                        subtitle: summaryImageSubtitle(time, summaries.length),
                                       ),
                                 icon: const Icon(Icons.image_outlined),
                                 label: const Text('画像でコピー'),
@@ -499,9 +498,7 @@ class _HomePageState extends State<HomePage> {
                                         summary: selected,
                                         name: display(selected.name),
                                         total: total,
-                                        time: view!.summary.timeOf(
-                                          enemies: chosenEnemies.isEmpty ? null : chosenEnemies,
-                                        ),
+                                        time: time,
                                         onClose: () => setState(() => _selected = null),
                                       ),
                                     ),
@@ -643,7 +640,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-            _StatusBar(monitor: _m, loaded: _loaded),
+            _StatusBar(monitor: _m, loaded: _loaded, time: time),
           ],
         ),
       ),
@@ -893,22 +890,27 @@ class _RecordStatus extends StatelessWidget {
 }
 
 class _StatusBar extends StatelessWidget {
-  const _StatusBar({required this.monitor, required this.loaded});
+  const _StatusBar({required this.monitor, required this.loaded, required this.time});
 
   final LogMonitor monitor;
   final RecordedLog? loaded;
+
+  /// 表示している集計の戦闘時間（敵を選んでいればその敵との時間）。測れていなければ出さない。
+  final Duration time;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = monitor.session;
     final l = loaded;
+    final combat = [if (time > Duration.zero) '戦闘時間 ${formatDuration(time)}'];
     final parts = l != null
-        ? ['記録を表示中: ${l.sources.join('、')}', '戦闘記録 ${l.eventCount} 件']
+        ? ['記録を表示中: ${l.sources.join('、')}', '戦闘記録 ${l.eventCount} 件', ...combat]
         : <String>[
             monitor.running ? '監視中' : '停止中',
             if (s != null) ...[
               '戦闘記録 ${s.eventCount} 件',
+              ...combat,
               if (s.readability != null) '読めた行 ${s.readability!.toStringAsFixed(1)}%',
               if (s.unparsedCount > 0) '読めない行 ${s.unparsedCount}',
               if (s.lastUpdated != null) '最終更新 ${_time(s.lastUpdated!)}',

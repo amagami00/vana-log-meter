@@ -38,7 +38,13 @@ void main() {
       );
     File('${dir.path}/rec-raw.tsv').writeAsStringSync(
       rawLogHeader() +
-          rawLogRows([(line: logLine('Carolの攻撃→Orcに、55ダメージ。', line: 1), observedAt: null)]),
+          rawLogRows([
+            (line: logLine('Carolの攻撃→Orcに、55ダメージ。', line: 1), observedAt: DateTime(2026, 1, 1, 12)),
+            (
+              line: logLine('Carolの攻撃→Orcに、ミス。', line: 2),
+              observedAt: DateTime(2026, 1, 1, 12, 0, 5),
+            ),
+          ]),
     );
     File('${dir.path}/broken.csv').writeAsStringSync('a,b\r\n1,2\r\n');
     final selector = _FakeSelector();
@@ -88,6 +94,8 @@ void main() {
     expect(find.text('77'), findsWidgets);
     expect(find.text('Alice'), findsNothing);
     expect(find.textContaining('記録を表示中: rec.csv'), findsOneWidget);
+    // 時刻のない記録では、ステータスバーに戦闘時間を出さない。
+    expect(find.textContaining('戦闘時間'), findsNothing);
     await tester.tap(find.text('ログ'));
     await tester.pumpAndSettle();
     expect(find.text('Bobの攻撃→Orcに、77ダメージ。'), findsOneWidget);
@@ -100,6 +108,8 @@ void main() {
     expect(find.text('55'), findsWidgets);
     expect(find.text('Bob'), findsNothing);
     expect(find.textContaining('記録を表示中: rec-raw.tsv'), findsOneWidget);
+    // ステータスバーに戦闘時間を出す（5 秒の差に、ひと続きの戦闘の 1 秒を足す）。
+    expect(find.textContaining('戦闘記録 2 件　戦闘時間 6 秒'), findsOneWidget);
 
     // 開始すると CSV を閉じて監視の表示に戻る。
     await tester.tap(find.text('開始'));
