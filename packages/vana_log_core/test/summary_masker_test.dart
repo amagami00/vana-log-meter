@@ -216,6 +216,45 @@ void main() {
     expect(summarize(ev.take(1), r).single.dps, isNull);
   });
 
+  test('倒していない敵との空白は、長くても戦闘時間に入れる', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 2),
+      ('Aliceの攻撃→Orcに、100ダメージ。', 0x14, 3),
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 4),
+      ('Aliceは、Goblinを倒した。', 0x24, 5),
+      ('技連携・光→Goblinに、500ダメージ。', 0x14, 6),
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 7),
+      ('Aliceの攻撃→Orcに、100ダメージ。', 0x14, 8),
+    ]);
+    expect(ev.map((e) => e.stat), [
+      'melee',
+      'melee',
+      'melee',
+      'melee',
+      'defeat',
+      'sc',
+      'melee',
+      'melee',
+    ]);
+    final t0 = DateTime(2026, 11, 19, 12);
+    // Goblin は 0・15・45 秒に戦って 45 秒に倒す。倒した行と同じ時刻の技連携は続きにしない。
+    // 75 秒の Goblin は同名の別の敵。Orc は 30 秒と 200 秒で、間が上限（2 分）を超える。
+    for (final (i, sec) in [0, 15, 30, 45, 45, 45, 75, 200].indexed) {
+      ev[i].observedAt = t0.add(Duration(seconds: sec));
+    }
+    final r = Roster()..addAll(ev);
+    final a = SummaryAccumulator()..add(ev, r);
+    expect(a.timeOf(), const Duration(seconds: 46 + 1 + 1));
+    expect(a.timeOf(enemies: ['Goblin']), const Duration(seconds: 46 + 1));
+    expect(a.timeOf(enemies: ['Orc']), const Duration(seconds: 2));
+    expect(combatTime(ev, r), a.timeOf());
+    // 上限を広げると、倒していない Orc との 30〜200 秒がひと続きになる。
+    final wide = SummaryAccumulator(maxOpenGap: const Duration(minutes: 5))..add(ev, r);
+    expect(wide.timeOf(), const Duration(seconds: 201));
+    expect(wide.timeOf(enemies: ['Orc']), const Duration(seconds: 171));
+  });
+
   test('ジョブ表記と連番で置き換え、敵の名前は残す', () {
     final m = NameMasker(jobs: {'Bob': '暗/侍'})
       ..learnNames(events.expand((e) => [e.actor, e.target]), roster);
