@@ -155,34 +155,33 @@ class ActorSummary {
 }
 
 /// 戦闘時間。時刻の分かる敵との事実だけを使い、[maxGap] より長い空白（戦闘の合間）は数えない。
+/// ただし倒していない敵との空白は、[maxOpenGap] 以下なら戦闘の続きとして数える。
 /// 時刻は 1 秒ごとの読み直しで付くため、ひと続きの戦闘ごとに 1 秒を足す。
 Duration combatTime(
   Iterable<CombatEvent> events,
   Roster roster, {
   Duration maxGap = const Duration(seconds: 10),
-}) {
-  final times = [
-    for (final e in events)
-      if (e.observedAt != null && roster.enemyOf(e) != null) e.observedAt!,
-  ]..sort();
-  if (times.isEmpty) return Duration.zero;
-  var total = const Duration(seconds: 1);
-  for (var i = 1; i < times.length; i++) {
-    final gap = times[i].difference(times[i - 1]);
-    total += gap <= maxGap ? gap : const Duration(seconds: 1);
-  }
-  return total;
-}
+  Duration maxOpenGap = const Duration(minutes: 2),
+}) => (SummaryAccumulator(maxGap: maxGap, maxOpenGap: maxOpenGap)..add(events, roster)).timeOf();
 
 /// 事実を受け取るたびに集計を積み上げる（事実そのものは保持しない）。
 ///
 /// 敵味方の判定は、事実を受け取った時点の [Roster] で行う。後から判定が変わっても
 /// 集計し直さない（長時間の記録でメモリを使い続けないため）。
 class SummaryAccumulator {
-  SummaryAccumulator({this.maxGap = const Duration(seconds: 10)});
+  SummaryAccumulator({
+    this.maxGap = const Duration(seconds: 10),
+    this.maxOpenGap = const Duration(minutes: 2),
+  });
 
-  /// これより長い空白は戦闘の合間として戦闘時間に入れない。
+  /// これより長い空白は戦闘の合間として戦闘時間に入れない（倒していない敵との空白は除く）。
   final Duration maxGap;
+
+  /// 倒していない敵との空白は、これ以下なら戦闘の続きとして戦闘時間に入れる。
+  ///
+  /// ログはまとめて書き出されるため、手数の少ない戦闘では時刻が [maxGap] より長くあく。
+  /// 上限があるのは、倒さずに離れた敵と後で戦い直したときに合間を数えないため。
+  final Duration maxOpenGap;
 
   final _Scope _all = _Scope();
   final Map<String, _Scope> _byEnemy = {};
@@ -212,12 +211,16 @@ class SummaryAccumulator {
     _count++;
     if (enemy != null) {
       final t = e.observedAt;
-      if (t != null) _all.tick(t, maxGap);
-      if (enemy.isNotEmpty) {
+      final scope = enemy.isEmpty ? null : _byEnemy.putIfAbsent(enemy, _Scope.new);
+      if (t != null) {
+        final since = scope?.openSince(t, maxOpenGap);
+        _all.tick(t, maxGap, since: since);
+        scope?.tick(t, maxGap, since: since);
+        scope?.seen(t, defeated: side == 'offense' && e.stat == 'defeat');
+      }
+      if (scope != null) {
         _enemyLast[enemy] = _count;
         if (side == 'offense') _enemyDamage[enemy] = (_enemyDamage[enemy] ?? 0) + (e.damage ?? 0);
-        final scope = _byEnemy.putIfAbsent(enemy, _Scope.new);
-        if (t != null) scope.tick(t, maxGap);
         scope.add(e, side, isEnemy);
       }
     }
@@ -264,11 +267,47 @@ class SummaryAccumulator {
 class _Scope {
   final Map<String, ActorSummary> byName = {};
 
-  /// ひと続きの戦闘（空白が maxGap 以下で続いた時刻の範囲）。戦闘時間を、複数の敵を
-  /// 合わせても重ねずに数えるために持つ。戦闘の回数分しか増えない。
+  /// ひと続きの戦闘（空白が maxGap 以下か、倒していない敵との戦闘が続いた時刻の範囲）。
+  /// 戦闘時間を、複数の敵を合わせても重ねずに数えるために持つ。戦闘の回数分しか増えない。
   final List<(DateTime, DateTime)> spans = [];
 
-  void tick(DateTime t, Duration maxGap) {
+  /// この敵を倒していない間、最後に事実を見た時刻（敵ごとの集計でだけ使う）。
+  DateTime? _openAt;
+
+  /// この敵を最後に倒した時刻。
+  DateTime? _defeatedAt;
+
+  /// この敵との戦闘が [t] まで続いているなら、最後に事実を見た時刻。
+  DateTime? openSince(DateTime t, Duration maxOpenGap) {
+    final at = _openAt;
+    return at != null && t.difference(at) <= maxOpenGap ? at : null;
+  }
+
+  /// [t] にこの敵の事実を見た。倒した行と同じ時刻の行（倒した後に届く技連携など）では
+  /// 戦闘を続きにしない。同名の敵が残っていれば、次の時刻の事実で続きになる。
+  void seen(DateTime t, {required bool defeated}) {
+    if (defeated) {
+      _openAt = null;
+      _defeatedAt = t;
+    } else if (t != _defeatedAt) {
+      _openAt = t;
+    }
+  }
+
+  /// [since] は、倒していない敵との戦闘が続いているときの、その敵を最後に見た時刻。
+  /// それ以降に空白で切った戦闘を、ひと続きにつなぎ直す。
+  void tick(DateTime t, Duration maxGap, {DateTime? since}) {
+    // 時刻が前後して届いた事実（t が最後の戦闘より前）では、つなぎ直さない。
+    if (since != null &&
+        spans.isNotEmpty &&
+        !spans.first.$1.isAfter(since) &&
+        t.isAfter(spans.last.$2)) {
+      while (spans.last.$1.isAfter(since)) {
+        spans.removeLast();
+      }
+      spans.last = (spans.last.$1, t);
+      return;
+    }
     if (spans.isEmpty || t.difference(spans.last.$2) > maxGap) {
       spans.add((t, t));
     } else if (t.isAfter(spans.last.$2)) {

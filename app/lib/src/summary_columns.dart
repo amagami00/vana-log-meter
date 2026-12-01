@@ -19,7 +19,7 @@ final List<SummaryColumn> summaryTableColumns = [
   (title: '割合', tooltip: null, cell: (s, c) => c.total == 0 ? '–' : formatPct(s.damage / c.total)),
   (
     title: 'DPS',
-    tooltip: '戦闘時間 1 秒あたりの与ダメージ。開始後に読んだ行だけで計算し、10 秒を超える空白は戦闘時間に入れない',
+    tooltip: '戦闘時間 1 秒あたりの与ダメージ。開始後に読んだ行だけで計算し、10 秒を超える空白は戦闘時間に入れない（倒していない敵との空白は 2 分まで入れる）',
     cell: (s, c) => s.dps == null ? '–' : s.dps!.toStringAsFixed(1),
   ),
   (title: '通常攻撃', tooltip: null, cell: (s, c) => formatInt(s.meleeDamage)),
