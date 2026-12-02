@@ -416,6 +416,11 @@ class _HomePageState extends State<HomePage> {
                               ],
                               short: (n) => n,
                               searchable: true,
+                              // フィルタのセットに入っている敵は、選んでいなくても上に寄せる。
+                              raised: {
+                                for (final set in _filterLoad?.sets ?? const <FilterSet>[])
+                                  ...set.enemies,
+                              },
                               selected: chosenEnemies,
                               // ログに出ていない敵（フィルタセットで選んだもの）は残す。解除ならすべて外す。
                               onChanged: (v) => setState(

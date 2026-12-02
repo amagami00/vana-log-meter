@@ -169,10 +169,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Orc（30）'));
     await tester.pumpAndSettle();
+    List<double> tops() => [
+      for (final t in ['Kobold（7）', 'Orc（30）', 'Goblin（100）']) tester.getTopLeft(find.text(t)).dy,
+    ];
+    // 開いている間は、選んでも並びを変えない（最後に戦った敵が先頭）。
+    expect(tops(), orderedEquals(tops().toList()..sort()));
     // メニューは開いたまま。外を押して閉じる。
     await tester.tapAt(const Offset(1100, 700));
     await tester.pumpAndSettle();
     expect(find.text('Orc ほか 1 体'), findsOneWidget);
+    // 開き直すと、選んだ敵が上に寄る（Orc・Goblin・Kobold の順）。
+    await tester.tap(find.text('Orc ほか 1 体'));
+    await tester.pumpAndSettle();
+    final [kobold, orc, goblin] = tops();
+    expect(orc, lessThan(goblin));
+    expect(goblin, lessThan(kobold));
+    await tester.tapAt(const Offset(1100, 700));
+    await tester.pumpAndSettle();
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
     expect(find.text('Carol'), findsNothing);
@@ -615,6 +628,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('すべての敵'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
+
+    // セットに入っている敵は、選んでいなくてもメニューの上に寄せる（最後に戦ったのは Orc）。
+    await tester.tap(find.text('すべての敵'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Goblin（100）')).dy,
+      lessThan(tester.getTopLeft(find.text('Orc（30）')).dy),
+    );
+    await tester.tapAt(const Offset(1100, 700));
+    await tester.pumpAndSettle();
     monitor.stop();
     await tester.pump(const Duration(seconds: 1));
   });
