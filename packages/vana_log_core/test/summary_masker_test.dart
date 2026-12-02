@@ -71,7 +71,12 @@ void main() {
       expect(x.rangedAccuracy, 0.5);
       expect(x.accuracy, 1);
       expect((x.wsCount, x.wsMisses, x.wsDamage), (2, 1, 3000));
+      expect(x.wsAttempts, 3); // 回数は外れた分も数える
+      expect((x.wsMin, x.wsMax), (1000, 2000)); // 最小は命中した WS だけで見る
       expect(x.wsAccuracy, closeTo(2 / 3, 1e-9));
+      final row = summaryToTsv([x]).trimRight().split('\n')[1].split('\t');
+      expect(row[summaryColumns.indexOf('WS 回数')], '3');
+      expect(row[summaryColumns.indexOf('WS 平均')], '1500'); // 平均は命中した WS で割る
       final foo = x.wsByName['Foo']!;
       expect((foo.count, foo.misses, foo.damage, foo.max), (1, 1, 1000, 1000));
       expect(foo.accuracy, 0.5);
@@ -193,6 +198,8 @@ void main() {
     expect(b.mbCount, 2);
     expect(b.mbDamage, 1700);
     expect(b.mbMax, 900);
+    expect(b.mbMin, 800);
+    expect(b.mbAverage, 850);
     expect(b.damage, 50 + 300 + 1700);
   });
 
