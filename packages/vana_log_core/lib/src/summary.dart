@@ -60,6 +60,9 @@ class ActorSummary {
   int wsDamage = 0;
   int wsMax = 0;
 
+  /// 命中した WS の最小ダメージ。1 回も当たっていなければ null。
+  int? wsMin;
+
   /// WS の種類ごとの集計（キーは WS の名前）。
   final Map<String, WsSummary> wsByName = {};
 
@@ -70,6 +73,9 @@ class ActorSummary {
   int mbCount = 0;
   int mbDamage = 0;
   int mbMax = 0;
+
+  /// マジックバーストの最小ダメージ。1 回もなければ null。
+  int? mbMin;
 
   int addDamage = 0;
   int scDamage = 0;
@@ -84,10 +90,15 @@ class ActorSummary {
   /// 命中した通常攻撃のうちクリティカルの割合（0〜1）。
   double? get critRate => meleeHits == 0 ? null : meleeCrits / meleeHits;
 
+  /// 実行した WS の総数（最初の対象に当たった回数と外れた回数の合計）。
+  int get wsAttempts => wsCount + wsMisses;
+
+  double? get mbAverage => mbCount == 0 ? null : mbDamage / mbCount;
+
   double? get wsAverage => wsCount == 0 ? null : wsDamage / wsCount;
 
   /// WS の命中率（最初の対象に当たった割合、0〜1）。
-  double? get wsAccuracy => wsCount + wsMisses == 0 ? null : wsCount / (wsCount + wsMisses);
+  double? get wsAccuracy => wsAttempts == 0 ? null : wsCount / wsAttempts;
 
   double? get meleeAverage => meleeHits == 0 ? null : meleeDamage / meleeHits;
 
@@ -140,6 +151,8 @@ class ActorSummary {
     wsMisses += o.wsMisses;
     wsDamage += o.wsDamage;
     if (o.wsMax > wsMax) wsMax = o.wsMax;
+    final wm = o.wsMin;
+    if (wm != null && (wsMin == null || wm < wsMin!)) wsMin = wm;
     for (final w in o.wsByName.values) {
       wsByName.putIfAbsent(w.name, () => WsSummary(w.name))._addFrom(w);
     }
@@ -147,6 +160,8 @@ class ActorSummary {
     mbCount += o.mbCount;
     mbDamage += o.mbDamage;
     if (o.mbMax > mbMax) mbMax = o.mbMax;
+    final m = o.mbMin;
+    if (m != null && (mbMin == null || m < mbMin!)) mbMin = m;
     addDamage += o.addDamage;
     scDamage += o.scDamage;
     heal += o.heal;
@@ -389,6 +404,7 @@ class _Scope {
         s.wsCount++;
         s.wsDamage += d;
         if (d > s.wsMax) s.wsMax = d;
+        if (s.wsMin == null || d < s.wsMin!) s.wsMin = d;
         final w = s._ws(e.actionName);
         w.count++;
         w.damage += d;
@@ -402,6 +418,7 @@ class _Scope {
         s.mbCount++;
         s.mbDamage += d;
         if (d > s.mbMax) s.mbMax = d;
+        if (s.mbMin == null || d < s.mbMin!) s.mbMin = d;
       case 'add':
         s.addDamage += d;
       case 'sc':
@@ -459,7 +476,7 @@ String summaryToTsv(List<ActorSummary> summaries, {String Function(String)? disp
       '${s.meleeDamage}',
       pct(s.accuracy),
       pct(s.critRate),
-      '${s.wsCount}',
+      '${s.wsAttempts}',
       pct(s.wsAccuracy),
       s.wsAverage == null ? '' : '${s.wsAverage!.round()}',
       '${s.wsMax}',

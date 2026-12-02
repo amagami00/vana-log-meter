@@ -116,15 +116,23 @@ class ActorDetailPanel extends StatelessWidget {
                   ]),
                 _Section('WS', [
                   ('ダメージ', formatInt(s.wsDamage)),
+                  ('回数', formatInt(s.wsAttempts)),
+                  (
+                    '最小 / 平均 / 最大',
+                    '${s.wsMin == null ? '–' : formatInt(s.wsMin!)} / ${_avg(s.wsAverage)} / ${formatInt(s.wsMax)}',
+                  ),
                   ('命中 / ミス', '${formatInt(s.wsCount)} / ${formatInt(s.wsMisses)}'),
                   ('命中率', formatPct(s.wsAccuracy)),
-                  ('平均 / 最大', '${_avg(s.wsAverage)} / ${formatInt(s.wsMax)}'),
                 ]),
                 if (ws.isNotEmpty) _WsTable(ws),
                 _Section('魔法', [
                   ('ダメージ（MB を除く）', formatInt(s.spellDamage)),
                   ('MB ダメージ', formatInt(s.mbDamage)),
-                  ('MB 回数 / 最大', '${formatInt(s.mbCount)} / ${formatInt(s.mbMax)}'),
+                  ('MB 回数', formatInt(s.mbCount)),
+                  (
+                    'MB 最小 / 平均 / 最大',
+                    '${s.mbMin == null ? '–' : formatInt(s.mbMin!)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}',
+                  ),
                 ]),
               ],
             ),

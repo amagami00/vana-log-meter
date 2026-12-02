@@ -25,11 +25,11 @@ final List<SummaryColumn> summaryTableColumns = [
   (title: '通常攻撃', tooltip: null, cell: (s, c) => formatInt(s.meleeDamage)),
   (title: '命中率', tooltip: null, cell: (s, c) => formatPct(s.accuracy)),
   (title: 'クリ率', tooltip: null, cell: (s, c) => formatPct(s.critRate)),
-  (title: 'WS 回数', tooltip: '命中した WS の回数（最初の対象に当たった回数）', cell: (s, c) => formatInt(s.wsCount)),
+  (title: 'WS 回数', tooltip: '実行した WS の総数（外れた回数を含む）', cell: (s, c) => formatInt(s.wsAttempts)),
   (title: 'WS 命中率', tooltip: 'WS が最初の対象に当たった割合', cell: (s, c) => formatPct(s.wsAccuracy)),
   (
     title: 'WS 平均',
-    tooltip: null,
+    tooltip: '命中した WS の平均ダメージ（外れた回数は含めない）',
     cell: (s, c) => s.wsAverage == null ? '–' : formatInt(s.wsAverage!.round()),
   ),
   (title: 'WS 最大', tooltip: null, cell: (s, c) => formatInt(s.wsMax)),
