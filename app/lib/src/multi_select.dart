@@ -15,6 +15,7 @@ String normalizeForSearch(String s) => String.fromCharCodes(
 
 /// チェック付きのメニューで複数を選ぶボタン。何も選ばなければ「すべて」。
 /// [searchable] なら、メニューの先頭に入力欄を出し、入力した文字列を含む項目だけを並べる。
+/// 選んでいる項目（メニューを開いた時点）と [raised] の項目は、上に寄せる。
 class MultiSelectMenu extends StatefulWidget {
   const MultiSelectMenu({
     super.key,
@@ -25,6 +26,7 @@ class MultiSelectMenu extends StatefulWidget {
     required this.onChanged,
     this.short,
     this.searchable = false,
+    this.raised = const {},
   });
 
   /// 何も選んでいないときのボタンの表記（「すべての敵」など）。
@@ -44,12 +46,19 @@ class MultiSelectMenu extends StatefulWidget {
   /// 入力した文字列で項目を絞り込めるようにする。
   final bool searchable;
 
+  /// 選んでいなくても上に寄せる値（フィルタのセットに入っている敵など）。
+  final Set<String> raised;
+
   @override
   State<MultiSelectMenu> createState() => _MultiSelectMenuState();
 }
 
 class _MultiSelectMenuState extends State<MultiSelectMenu> {
   final _query = TextEditingController();
+
+  /// メニューを開いた時点で選んでいた値。上に寄せる項目を決める。
+  /// 開いている間は変えない（押した項目が動くと、続けて選びにくいため）。
+  Set<String> _pinned = {};
 
   @override
   void dispose() {
@@ -76,11 +85,20 @@ class _MultiSelectMenuState extends State<MultiSelectMenu> {
   Widget build(BuildContext context) {
     final q = normalizeForSearch(_query.text.trim());
     // 選んでいる項目は、絞り込みに合わなくても隠さない（外せるように）。
-    final shown = [
+    final matched = [
       for (final o in options)
         if (q.isEmpty || selected.contains(o.value) || normalizeForSearch(o.label).contains(q)) o,
     ];
+    // 開いた時点で選んでいた項目と [raised] の項目を上に寄せる。それぞれの中の並びは変えない。
+    bool top(MultiSelectOption o) => _pinned.contains(o.value) || widget.raised.contains(o.value);
+    final shown = [
+      for (final o in matched)
+        if (top(o)) o,
+      for (final o in matched)
+        if (!top(o)) o,
+    ];
     return MenuAnchor(
+      onOpen: () => setState(() => _pinned = {...selected}),
       // 閉じたら入力を消す。次に開いたときはすべてを出す。
       onClose: () => _query.text.isEmpty ? null : setState(_query.clear),
       menuChildren: [
