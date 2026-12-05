@@ -24,6 +24,35 @@ class WsSummary {
   }
 }
 
+/// ダメージを与える魔法 1 種類分の集計。
+class SpellSummary {
+  SpellSummary(this.name);
+
+  final String name;
+
+  /// 唱えた回数（範囲魔法は 1 回と数える。外れた回数と MB を含む）。
+  int casts = 0;
+
+  /// マジックバーストした回数（対象ごとに 1 回）。
+  int mbCount = 0;
+
+  /// 与ダメージの合計（MB を含む、範囲魔法は全対象の合計）。
+  int damage = 0;
+
+  /// 1 対象に与えた最大ダメージ。
+  int max = 0;
+
+  /// 1 回唱えたあたりの与ダメージ。
+  double? get average => casts == 0 ? null : damage / casts;
+
+  void _addFrom(SpellSummary o) {
+    casts += o.casts;
+    mbCount += o.mbCount;
+    damage += o.damage;
+    if (o.max > max) max = o.max;
+  }
+}
+
 /// 味方 1 人分の集計（与ダメージは味方→敵の行動だけ、回復は敵でない行動者の分を数える）。
 class ActorSummary {
   ActorSummary(this.name);
@@ -68,6 +97,13 @@ class ActorSummary {
 
   /// 精霊魔法などのダメージ（マジックバーストを除く）。
   int spellDamage = 0;
+
+  /// ダメージを与える魔法を唱えた回数（範囲魔法は 1 回と数える。外れた回数と MB を含む）。
+  /// 弱体・強化・回復の魔法は数えない。
+  int spellCasts = 0;
+
+  /// 魔法の種類ごとの集計（キーは魔法の名前）。
+  final Map<String, SpellSummary> spellsByName = {};
 
   /// マジックバーストした回数（対象ごとに 1 回）・合計・最大。
   int mbCount = 0;
@@ -132,6 +168,11 @@ class ActorSummary {
     return wsByName.putIfAbsent(n, () => WsSummary(n));
   }
 
+  SpellSummary _spell(String? name) {
+    final n = name ?? '';
+    return spellsByName.putIfAbsent(n, () => SpellSummary(n));
+  }
+
   void _addFrom(ActorSummary o) {
     damage += o.damage;
     damageTaken += o.damageTaken;
@@ -157,6 +198,10 @@ class ActorSummary {
       wsByName.putIfAbsent(w.name, () => WsSummary(w.name))._addFrom(w);
     }
     spellDamage += o.spellDamage;
+    spellCasts += o.spellCasts;
+    for (final sp in o.spellsByName.values) {
+      spellsByName.putIfAbsent(sp.name, () => SpellSummary(sp.name))._addFrom(sp);
+    }
     mbCount += o.mbCount;
     mbDamage += o.mbDamage;
     if (o.mbMax > mbMax) mbMax = o.mbMax;
@@ -382,6 +427,16 @@ class _Scope {
     final d = e.damage ?? 0;
     s.damage += d;
     if (e.observedAt != null) s.timedDamage += d;
+    if (e.actionType == 'spell' && e.kind == 'main') {
+      final sp = s._spell(e.actionName);
+      if (e.hitNo == 1) {
+        s.spellCasts++;
+        sp.casts++;
+      }
+      if (e.stat == 'mb') sp.mbCount++;
+      sp.damage += d;
+      if (d > sp.max) sp.max = d;
+    }
     switch (e.stat) {
       case 'melee' || 'crit' || 'counter':
         s.meleeHits++;
@@ -449,6 +504,7 @@ const summaryColumns = [
   'WS 平均',
   'WS 最大',
   '魔法',
+  '魔法回数',
   'MB',
   'MB 回数',
   'MB 最大',
@@ -481,6 +537,7 @@ String summaryToTsv(List<ActorSummary> summaries, {String Function(String)? disp
       s.wsAverage == null ? '' : '${s.wsAverage!.round()}',
       '${s.wsMax}',
       '${s.spellDamage}',
+      '${s.spellCasts}',
       '${s.mbDamage}',
       '${s.mbCount}',
       '${s.mbMax}',

@@ -60,6 +60,7 @@ class ActorDetailPanel extends StatelessWidget {
       ('その他', s.otherDamage),
     ].where((e) => e.$2 != 0).toList();
     final ws = s.wsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
+    final spells = s.spellsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
 
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
@@ -124,8 +125,22 @@ class ActorDetailPanel extends StatelessWidget {
                   ('命中 / ミス', '${formatInt(s.wsCount)} / ${formatInt(s.wsMisses)}'),
                   ('命中率', formatPct(s.wsAccuracy)),
                 ]),
-                if (ws.isNotEmpty) _WsTable(ws),
+                if (ws.isNotEmpty)
+                  _NameTable(
+                    headers: const ['WS', '回数', '命中率', '平均', '最大'],
+                    rows: [
+                      for (final w in ws)
+                        [
+                          w.name,
+                          formatInt(w.count + w.misses),
+                          formatPct(w.accuracy),
+                          _avg(w.average),
+                          formatInt(w.max),
+                        ],
+                    ],
+                  ),
                 _Section('魔法', [
+                  ('回数', formatInt(s.spellCasts)),
                   ('ダメージ（MB を除く）', formatInt(s.spellDamage)),
                   ('MB ダメージ', formatInt(s.mbDamage)),
                   ('MB 回数', formatInt(s.mbCount)),
@@ -134,6 +149,21 @@ class ActorDetailPanel extends StatelessWidget {
                     '${s.mbMin == null ? '–' : formatInt(s.mbMin!)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}',
                   ),
                 ]),
+                // 平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
+                if (spells.isNotEmpty)
+                  _NameTable(
+                    headers: const ['魔法', '回数', 'MB', '平均', '最大'],
+                    rows: [
+                      for (final sp in spells)
+                        [
+                          sp.name,
+                          formatInt(sp.casts),
+                          formatInt(sp.mbCount),
+                          _avg(sp.average),
+                          formatInt(sp.max),
+                        ],
+                    ],
+                  ),
               ],
             ),
           ),
@@ -222,11 +252,12 @@ class _Bar extends StatelessWidget {
   }
 }
 
-/// WS の種類ごとの集計。
-class _WsTable extends StatelessWidget {
-  const _WsTable(this.ws);
+/// 種類ごとの集計（WS・魔法）。1 列目が名前、残りが数値の列。
+class _NameTable extends StatelessWidget {
+  const _NameTable({required this.headers, required this.rows});
 
-  final List<WsSummary> ws;
+  final List<String> headers;
+  final List<List<String>> rows;
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +266,7 @@ class _WsTable extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final head = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline);
-    // 数値の列は中身の幅に合わせて折り返さない。残りの幅を WS 名の列に回す。
+    // 数値の列は中身の幅に合わせて折り返さない。残りの幅を名前の列に回す。
     Widget cell(String t, TextStyle? style, {bool right = true}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
       child: Text(
@@ -245,32 +276,20 @@ class _WsTable extends StatelessWidget {
         softWrap: !right,
       ),
     );
+    TableRow row(List<String> cells, TextStyle? style) => TableRow(
+      children: [
+        for (var i = 0; i < cells.length; i++)
+          i == 0
+              ? cell(cells[i].isEmpty ? '（不明）' : cells[i], style, right: false)
+              : cell(cells[i], style),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Table(
         columnWidths: const {0: FlexColumnWidth()},
         defaultColumnWidth: const IntrinsicColumnWidth(),
-        children: [
-          TableRow(
-            children: [
-              cell('WS', head, right: false),
-              cell('回数', head),
-              cell('命中率', head),
-              cell('平均', head),
-              cell('最大', head),
-            ],
-          ),
-          for (final w in ws)
-            TableRow(
-              children: [
-                cell(w.name.isEmpty ? '（不明）' : w.name, small, right: false),
-                cell(formatInt(w.count + w.misses), small),
-                cell(formatPct(w.accuracy), small),
-                cell(_avg(w.average), small),
-                cell(formatInt(w.max), small),
-              ],
-            ),
-        ],
+        children: [row(headers, head), for (final r in rows) row(r, small)],
       ),
     );
   }
