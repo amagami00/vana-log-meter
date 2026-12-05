@@ -57,6 +57,7 @@ const _stripe = Color(0xFFF3F5F8);
 const _ink = Color(0xFF1F2328);
 const _muted = Color(0xFF59636E);
 const _rule = Color(0xFFD1D9E0);
+const _bar = Color(0xFF3B6FD8);
 
 /// [table] を PNG に描く。画面の配色に関係なく、白地に黒の文字で描く（どこに貼っても読めるように）。
 /// [pixelRatio] 倍の解像度で描き、文字をにじませない。
@@ -138,6 +139,173 @@ Future<Uint8List> renderSummaryImage(
       );
     }
     drawRow(row, top);
+  }
+
+  final picture = recorder.endRecording();
+  final image = await picture.toImage((width * pixelRatio).ceil(), (height * pixelRatio).ceil());
+  try {
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  } finally {
+    image.dispose();
+    picture.dispose();
+    for (final p in painters) {
+      p.dispose();
+    }
+  }
+}
+
+/// 味方 1 人分の詳細（[sections]）を PNG に描く。配色と解像度は [renderSummaryImage] と同じ。
+Future<Uint8List> renderActorDetailImage(
+  List<DetailSection> sections, {
+  required String title,
+  String? subtitle,
+  double pixelRatio = 2,
+}) async {
+  final painters = <TextPainter>[];
+  TextPainter text(String s, {double size = 13, Color color = _ink, bool bold = false}) {
+    final p = TextPainter(
+      text: TextSpan(
+        text: s,
+        style: TextStyle(
+          fontSize: size,
+          color: color,
+          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+          fontFeatures: const [ui.FontFeature.tabularFigures()],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painters.add(p);
+    return p;
+  }
+
+  const pad = 24.0, gap = 16.0, rowHeight = 22.0, sectionGap = 14.0, barHeight = 6.0;
+  const minWidth = 360.0;
+
+  // 先に文字を組んで、必要な幅を測る。
+  final titleP = text(title, size: 18, bold: true);
+  final subP = subtitle == null || subtitle.isEmpty
+      ? null
+      : text(subtitle, size: 13, color: _muted);
+  final laid = [
+    for (final sec in sections)
+      (
+        head: text(sec.title, size: 13, color: _muted, bold: true),
+        rows: [for (final (l, v) in sec.rows) (text(l, color: _muted), text(v))],
+        bars: [
+          for (final b in sec.bars)
+            (
+              text(b.label, size: 12),
+              text('${formatInt(b.value)}（${formatPct(b.ratio)}）', size: 12),
+              b.ratio.clamp(0.0, 1.0),
+            ),
+        ],
+        table: sec.table == null
+            ? null
+            : [
+                [for (final h in sec.table!.headers) text(h, size: 12, color: _muted)],
+                for (final r in sec.table!.rows) [for (final c in r) text(c, size: 12)],
+              ],
+      ),
+  ];
+  var content = [minWidth, titleP.width, subP?.width ?? 0].reduce(math.max);
+  final colWidths = <List<double>?>[];
+  for (final sec in laid) {
+    content = math.max(content, sec.head.width);
+    for (final (l, v) in sec.rows) {
+      content = math.max(content, l.width + gap + v.width);
+    }
+    for (final (l, v, _) in sec.bars) {
+      content = math.max(content, l.width + gap + v.width);
+    }
+    final t = sec.table;
+    if (t == null) {
+      colWidths.add(null);
+      continue;
+    }
+    final w = [
+      for (var i = 0; i < t.first.length; i++) [for (final r in t) r[i].width].reduce(math.max),
+    ];
+    content = math.max(content, w.fold(0.0, (a, x) => a + x) + gap * (w.length - 1));
+    colWidths.add(w);
+  }
+
+  // 高さを数える。
+  var height = pad + titleP.height + (subP == null ? 0 : 4 + subP.height);
+  for (final sec in laid) {
+    height += sectionGap + rowHeight;
+    height += rowHeight * sec.rows.length;
+    height += (rowHeight + barHeight + 4) * sec.bars.length;
+    if (sec.table != null) height += 6 + rowHeight * sec.table!.length;
+  }
+  height += pad;
+  final width = content + pad * 2;
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)..scale(pixelRatio);
+  canvas.drawRect(Rect.fromLTWH(0, 0, width, height), Paint()..color = _background);
+  titleP.paint(canvas, const Offset(pad, pad));
+  subP?.paint(canvas, Offset(pad, pad + titleP.height + 4));
+  var y = pad + titleP.height + (subP == null ? 0 : 4 + subP.height);
+  final rule = Paint()
+    ..color = _rule
+    ..strokeWidth = 1;
+
+  void line(TextPainter left, TextPainter right) {
+    left.paint(canvas, Offset(pad, y + (rowHeight - left.height) / 2));
+    right.paint(canvas, Offset(pad + content - right.width, y + (rowHeight - right.height) / 2));
+    y += rowHeight;
+  }
+
+  for (final (si, sec) in laid.indexed) {
+    y += sectionGap;
+    sec.head.paint(canvas, Offset(pad, y + (rowHeight - sec.head.height) / 2));
+    y += rowHeight;
+    canvas.drawLine(Offset(pad, y - 2), Offset(pad + content, y - 2), rule);
+    for (final (l, v) in sec.rows) {
+      line(l, v);
+    }
+    for (final (l, v, ratio) in sec.bars) {
+      line(l, v);
+      final track = RRect.fromRectAndRadius(
+        Rect.fromLTWH(pad, y, content, barHeight),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(track, Paint()..color = _stripe);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(pad, y, content * ratio, barHeight),
+          const Radius.circular(3),
+        ),
+        Paint()..color = _bar,
+      );
+      y += barHeight + 4;
+    }
+    final t = sec.table;
+    if (t != null) {
+      y += 6;
+      final w = colWidths[si]!;
+      // 名前の列に残りの幅を回す。
+      final nameWidth = content - (w.skip(1).fold(0.0, (a, x) => a + x) + gap * (w.length - 1));
+      for (final (ri, r) in t.indexed) {
+        if (ri.isEven && ri > 0) {
+          canvas.drawRect(
+            Rect.fromLTWH(pad - 8, y, content + 16, rowHeight),
+            Paint()..color = _stripe,
+          );
+        }
+        var x = pad;
+        for (var i = 0; i < r.length; i++) {
+          final cw = i == 0 ? nameWidth : w[i];
+          final p = r[i];
+          final dx = i == 0 ? x : x + cw - p.width;
+          p.paint(canvas, Offset(dx, y + (rowHeight - p.height) / 2));
+          x += cw + gap;
+        }
+        y += rowHeight;
+      }
+    }
   }
 
   final picture = recorder.endRecording();

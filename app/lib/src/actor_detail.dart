@@ -22,6 +22,169 @@ String formatDuration(Duration d) {
   return s < 60 ? '$s 秒' : '${s ~/ 60} 分 ${(s % 60).toString().padLeft(2, '0')} 秒';
 }
 
+/// 詳細の 1 区切り（見出しと、項目・内訳の棒・種類ごとの表）。
+/// 画面のパネルとコピー（テキスト・画像）で同じものを使う。
+typedef DetailSection = ({
+  String title,
+  List<(String, String)> rows,
+  List<DetailBar> bars,
+  DetailTable? table,
+});
+
+/// 内訳の棒 1 本。[ratio] は 0〜1。
+typedef DetailBar = ({String label, int value, double ratio});
+
+/// 種類ごとの表（WS・魔法）。1 列目が名前、残りが数値の列。
+typedef DetailTable = ({List<String> headers, List<List<String>> rows});
+
+DetailSection _section(
+  String title, {
+  List<(String, String)> rows = const [],
+  List<DetailBar> bars = const [],
+  DetailTable? table,
+}) => (title: title, rows: rows, bars: bars, table: table);
+
+/// 味方 1 人分の詳細を区切りごとに並べる。[total] は割合の分母、[time] は戦闘時間。
+List<DetailSection> actorDetailSections(
+  ActorSummary s, {
+  required int total,
+  required Duration time,
+}) {
+  final breakdown = [
+    ('通常攻撃', s.meleeDamage),
+    ('遠隔', s.rangedDamage),
+    ('WS', s.wsDamage),
+    ('魔法', s.spellDamage),
+    ('MB', s.mbDamage),
+    ('追加', s.addDamage),
+    ('技連携', s.scDamage),
+    ('その他', s.otherDamage),
+  ].where((e) => e.$2 != 0);
+  final ws = s.wsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
+  final spells = s.spellsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
+  String orDash(int? v) => v == null ? '–' : formatInt(v);
+  return [
+    _section(
+      '総合',
+      rows: [
+        ('与ダメージ', formatInt(s.damage)),
+        ('割合', total == 0 ? '–' : formatPct(s.damage / total)),
+        ('DPS', s.dps == null ? '–' : s.dps!.toStringAsFixed(1)),
+        ('戦闘時間', formatDuration(time)),
+        if (s.heal > 0) ('回復', formatInt(s.heal)),
+        if (s.damageTaken > 0) ('被ダメージ', formatInt(s.damageTaken)),
+        if (s.defeats > 0) ('撃破', formatInt(s.defeats)),
+        if (s.deaths > 0) ('戦闘不能', formatInt(s.deaths)),
+      ],
+    ),
+    if (breakdown.isNotEmpty)
+      _section(
+        '与ダメージの内訳',
+        bars: [
+          for (final (label, v) in breakdown)
+            (label: label, value: v, ratio: s.damage == 0 ? 0.0 : v / s.damage),
+        ],
+      ),
+    _section(
+      '通常攻撃',
+      rows: [
+        ('ダメージ', formatInt(s.meleeDamage)),
+        ('命中 / ミス', '${formatInt(s.meleeHits)} / ${formatInt(s.meleeMisses)}'),
+        ('命中率', formatPct(s.accuracy)),
+        ('クリティカル率', formatPct(s.critRate)),
+        ('平均 / 最大', '${_avg(s.meleeAverage)} / ${formatInt(s.meleeMax)}'),
+      ],
+    ),
+    if (s.rangedHits + s.rangedMisses > 0)
+      _section(
+        '遠隔攻撃',
+        rows: [
+          ('ダメージ', formatInt(s.rangedDamage)),
+          ('命中 / ミス', '${formatInt(s.rangedHits)} / ${formatInt(s.rangedMisses)}'),
+          ('命中率', formatPct(s.rangedAccuracy)),
+          ('平均 / 最大', '${_avg(s.rangedAverage)} / ${formatInt(s.rangedMax)}'),
+        ],
+      ),
+    _section(
+      'WS',
+      rows: [
+        ('ダメージ', formatInt(s.wsDamage)),
+        ('回数', formatInt(s.wsAttempts)),
+        ('最小 / 平均 / 最大', '${orDash(s.wsMin)} / ${_avg(s.wsAverage)} / ${formatInt(s.wsMax)}'),
+        ('命中 / ミス', '${formatInt(s.wsCount)} / ${formatInt(s.wsMisses)}'),
+        ('命中率', formatPct(s.wsAccuracy)),
+      ],
+      table: ws.isEmpty
+          ? null
+          : (
+              headers: const ['WS', '回数', '命中率', '平均', '最大'],
+              rows: [
+                for (final w in ws)
+                  [
+                    _nameOrUnknown(w.name),
+                    formatInt(w.count + w.misses),
+                    formatPct(w.accuracy),
+                    _avg(w.average),
+                    formatInt(w.max),
+                  ],
+              ],
+            ),
+    ),
+    _section(
+      '魔法',
+      rows: [
+        ('回数', formatInt(s.spellCasts)),
+        ('ダメージ（MB を除く）', formatInt(s.spellDamage)),
+        ('MB ダメージ', formatInt(s.mbDamage)),
+        ('MB 回数', formatInt(s.mbCount)),
+        ('MB 最小 / 平均 / 最大', '${orDash(s.mbMin)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}'),
+      ],
+      // 平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
+      table: spells.isEmpty
+          ? null
+          : (
+              headers: const ['魔法', '回数', 'MB', '平均', '最大'],
+              rows: [
+                for (final sp in spells)
+                  [
+                    _nameOrUnknown(sp.name),
+                    formatInt(sp.casts),
+                    formatInt(sp.mbCount),
+                    _avg(sp.average),
+                    formatInt(sp.max),
+                  ],
+              ],
+            ),
+    ),
+  ];
+}
+
+String _nameOrUnknown(String name) => name.isEmpty ? '（不明）' : name;
+
+/// 詳細をチャットなどに貼れるテキストにする。[title] は 1 行目（名前と敵）。
+String actorDetailText(String title, List<DetailSection> sections) {
+  final b = StringBuffer()..writeln(title);
+  for (final sec in sections) {
+    b
+      ..writeln()
+      ..writeln('■ ${sec.title}');
+    for (final (label, value) in sec.rows) {
+      b.writeln('$label: $value');
+    }
+    for (final bar in sec.bars) {
+      b.writeln('${bar.label}: ${formatInt(bar.value)}（${formatPct(bar.ratio)}）');
+    }
+    final t = sec.table;
+    if (t != null) {
+      for (final r in t.rows) {
+        final cols = [for (var i = 1; i < r.length; i++) '${t.headers[i]} ${r[i]}'];
+        b.writeln('・${r.first}: ${cols.join(' / ')}');
+      }
+    }
+  }
+  return b.toString();
+}
+
 /// 味方 1 人分の詳細（攻撃の内訳・命中率・WS 別の集計）。
 class ActorDetailPanel extends StatelessWidget {
   const ActorDetailPanel({
@@ -31,6 +194,8 @@ class ActorDetailPanel extends StatelessWidget {
     required this.total,
     required this.time,
     required this.onClose,
+    this.onCopyText,
+    this.onCopyImage,
   });
 
   final ActorSummary summary;
@@ -45,22 +210,14 @@ class ActorDetailPanel extends StatelessWidget {
   final Duration time;
   final VoidCallback onClose;
 
+  /// 詳細をテキスト・画像でコピーする。null ならボタンを出さない。
+  final VoidCallback? onCopyText;
+  final VoidCallback? onCopyImage;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final s = summary;
-    final breakdown = [
-      ('通常攻撃', s.meleeDamage),
-      ('遠隔', s.rangedDamage),
-      ('WS', s.wsDamage),
-      ('魔法', s.spellDamage),
-      ('MB', s.mbDamage),
-      ('追加', s.addDamage),
-      ('技連携', s.scDamage),
-      ('その他', s.otherDamage),
-    ].where((e) => e.$2 != 0).toList();
-    final ws = s.wsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
-    final spells = s.spellsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
+    final sections = actorDetailSections(summary, total: total, time: time);
 
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
@@ -78,6 +235,18 @@ class ActorDetailPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (onCopyText != null)
+                  IconButton(
+                    tooltip: '詳細をテキストでコピー',
+                    onPressed: onCopyText,
+                    icon: const Icon(Icons.copy),
+                  ),
+                if (onCopyImage != null)
+                  IconButton(
+                    tooltip: '詳細を画像でコピー',
+                    onPressed: onCopyImage,
+                    icon: const Icon(Icons.image_outlined),
+                  ),
                 IconButton(tooltip: '閉じる', onPressed: onClose, icon: const Icon(Icons.close)),
               ],
             ),
@@ -86,84 +255,12 @@ class ActorDetailPanel extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
-                _Section('総合', [
-                  ('与ダメージ', formatInt(s.damage)),
-                  ('割合', total == 0 ? '–' : formatPct(s.damage / total)),
-                  ('DPS', s.dps == null ? '–' : s.dps!.toStringAsFixed(1)),
-                  ('戦闘時間', formatDuration(time)),
-                  if (s.heal > 0) ('回復', formatInt(s.heal)),
-                  if (s.damageTaken > 0) ('被ダメージ', formatInt(s.damageTaken)),
-                  if (s.defeats > 0) ('撃破', formatInt(s.defeats)),
-                  if (s.deaths > 0) ('戦闘不能', formatInt(s.deaths)),
-                ]),
-                if (breakdown.isNotEmpty) ...[
-                  _heading(context, '与ダメージの内訳'),
-                  for (final (label, v) in breakdown)
-                    _Bar(label: label, value: v, ratio: s.damage == 0 ? 0 : v / s.damage),
+                for (final sec in sections) ...[
+                  _Section(sec.title, sec.rows),
+                  for (final bar in sec.bars)
+                    _Bar(label: bar.label, value: bar.value, ratio: bar.ratio),
+                  if (sec.table case final t?) _NameTable(headers: t.headers, rows: t.rows),
                 ],
-                _Section('通常攻撃', [
-                  ('ダメージ', formatInt(s.meleeDamage)),
-                  ('命中 / ミス', '${formatInt(s.meleeHits)} / ${formatInt(s.meleeMisses)}'),
-                  ('命中率', formatPct(s.accuracy)),
-                  ('クリティカル率', formatPct(s.critRate)),
-                  ('平均 / 最大', '${_avg(s.meleeAverage)} / ${formatInt(s.meleeMax)}'),
-                ]),
-                if (s.rangedHits + s.rangedMisses > 0)
-                  _Section('遠隔攻撃', [
-                    ('ダメージ', formatInt(s.rangedDamage)),
-                    ('命中 / ミス', '${formatInt(s.rangedHits)} / ${formatInt(s.rangedMisses)}'),
-                    ('命中率', formatPct(s.rangedAccuracy)),
-                    ('平均 / 最大', '${_avg(s.rangedAverage)} / ${formatInt(s.rangedMax)}'),
-                  ]),
-                _Section('WS', [
-                  ('ダメージ', formatInt(s.wsDamage)),
-                  ('回数', formatInt(s.wsAttempts)),
-                  (
-                    '最小 / 平均 / 最大',
-                    '${s.wsMin == null ? '–' : formatInt(s.wsMin!)} / ${_avg(s.wsAverage)} / ${formatInt(s.wsMax)}',
-                  ),
-                  ('命中 / ミス', '${formatInt(s.wsCount)} / ${formatInt(s.wsMisses)}'),
-                  ('命中率', formatPct(s.wsAccuracy)),
-                ]),
-                if (ws.isNotEmpty)
-                  _NameTable(
-                    headers: const ['WS', '回数', '命中率', '平均', '最大'],
-                    rows: [
-                      for (final w in ws)
-                        [
-                          w.name,
-                          formatInt(w.count + w.misses),
-                          formatPct(w.accuracy),
-                          _avg(w.average),
-                          formatInt(w.max),
-                        ],
-                    ],
-                  ),
-                _Section('魔法', [
-                  ('回数', formatInt(s.spellCasts)),
-                  ('ダメージ（MB を除く）', formatInt(s.spellDamage)),
-                  ('MB ダメージ', formatInt(s.mbDamage)),
-                  ('MB 回数', formatInt(s.mbCount)),
-                  (
-                    'MB 最小 / 平均 / 最大',
-                    '${s.mbMin == null ? '–' : formatInt(s.mbMin!)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}',
-                  ),
-                ]),
-                // 平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
-                if (spells.isNotEmpty)
-                  _NameTable(
-                    headers: const ['魔法', '回数', 'MB', '平均', '最大'],
-                    rows: [
-                      for (final sp in spells)
-                        [
-                          sp.name,
-                          formatInt(sp.casts),
-                          formatInt(sp.mbCount),
-                          _avg(sp.average),
-                          formatInt(sp.max),
-                        ],
-                    ],
-                  ),
               ],
             ),
           ),
@@ -279,9 +376,7 @@ class _NameTable extends StatelessWidget {
     TableRow row(List<String> cells, TextStyle? style) => TableRow(
       children: [
         for (var i = 0; i < cells.length; i++)
-          i == 0
-              ? cell(cells[i].isEmpty ? '（不明）' : cells[i], style, right: false)
-              : cell(cells[i], style),
+          i == 0 ? cell(cells[i], style, right: false) : cell(cells[i], style),
       ],
     );
     return Padding(
