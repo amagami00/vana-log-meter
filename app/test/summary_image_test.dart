@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vana_log_core/vana_log_core.dart';
+import 'package:vana_log_meter/src/actor_detail.dart';
 import 'package:vana_log_meter/src/summary_columns.dart';
 import 'package:vana_log_meter/src/summary_image.dart';
 
@@ -82,5 +83,36 @@ void main() {
       subtitle: '2 人',
     );
     expect(png.take(8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  });
+
+  group('選んだ人の詳細のコピー', () {
+    final ev = feed([
+      ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),
+      ('Aliceは、Fooの構え。', 0x14, 2),
+      ('Aliceは、Fooを実行。', 0x14, 3),
+      ('→Goblinに、1000ダメージ。', 0x14, 3),
+      ('AliceのBarが発動。', 0x14, 4),
+      ('→マジックバースト！Goblinに、500ダメージ。', 0x14, 4),
+    ]);
+    final alice = summarize(ev, Roster()..addAll(ev)).single;
+    final sections = actorDetailSections(alice, total: 1600, time: const Duration(seconds: 75));
+
+    test('テキストは見出し・項目・内訳・種類ごとの表を含む', () {
+      final t = actorDetailText('PC #1（Goblin）', sections);
+      final lines = t.split('\n');
+      expect(lines.first, 'PC #1（Goblin）');
+      expect(lines, contains('■ 総合'));
+      expect(lines, contains('与ダメージ: 1,600'));
+      expect(lines, contains('戦闘時間: 1 分 15 秒'));
+      expect(lines, contains('通常攻撃: 100（6.3%）'));
+      expect(lines, contains('・Foo: 回数 1 / 命中率 100.0% / 平均 1,000 / 最大 1,000'));
+      expect(lines, contains('・Bar: 回数 1 / MB 1 / 平均 500 / 最大 500'));
+      expect(t, isNot(contains('遠隔攻撃'))); // 遠隔を使っていなければ区切りごと出さない
+    });
+
+    test('画像は PNG に描く', () async {
+      final png = await renderActorDetailImage(sections, title: 'PC #1', subtitle: 'Goblin');
+      expect(png.take(8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    });
   });
 }

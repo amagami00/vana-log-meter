@@ -228,6 +228,29 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  /// 選んだ人の詳細をテキストでコピーする（チャットなどに貼る用）。
+  Future<void> _copyDetail(String title, List<DetailSection> sections) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: actorDetailText(title, sections)));
+    messenger.showSnackBar(const SnackBar(content: Text('詳細をコピーしました')));
+  }
+
+  /// 選んだ人の詳細を画像にしてクリップボードに入れる。名前は画面と同じ表記にする。
+  Future<void> _copyDetailImage(
+    List<DetailSection> sections, {
+    required String title,
+    required String subtitle,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final png = await renderActorDetailImage(sections, title: title, subtitle: subtitle);
+      await Pasteboard.writeImage(png);
+      messenger.showSnackBar(const SnackBar(content: Text('詳細を画像でコピーしました（X などに貼れます）')));
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('画像をコピーできませんでした: $e')));
+    }
+  }
+
   Future<void> _editJobs() async {
     final view = _view;
     // 入力するのは味方（PC）だけ。敵や判定できない名前は出さない。
@@ -505,6 +528,15 @@ class _HomePageState extends State<HomePage> {
                                         total: total,
                                         time: time,
                                         onClose: () => setState(() => _selected = null),
+                                        onCopyText: () => _copyDetail(
+                                          '${display(selected.name)}（${summaryImageTitle(chosenEnemies)}）',
+                                          actorDetailSections(selected, total: total, time: time),
+                                        ),
+                                        onCopyImage: () => _copyDetailImage(
+                                          actorDetailSections(selected, total: total, time: time),
+                                          title: display(selected.name),
+                                          subtitle: summaryImageTitle(chosenEnemies),
+                                        ),
                                       ),
                                     ),
                                   ],
