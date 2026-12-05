@@ -203,6 +203,38 @@ void main() {
     expect(b.damage, 50 + 300 + 1700);
   });
 
+  test('魔法の回数と魔法別の集計。範囲魔法は 1 回と数え、外れた回数と MB を含む', () {
+    final ev = feed([
+      ('Bobの攻撃→Goblinに、50ダメージ。', 0x19, 1),
+      ('BobのFooが発動。', 0x19, 2),
+      ('→Goblinに、300ダメージ。', 0x19, 2),
+      ('BobのFooが発動。', 0x19, 3),
+      ('→マジックバースト！Goblinに、800ダメージ。', 0x19, 3),
+      ('BobのFooが発動。', 0x19, 4),
+      ('→Goblinに、ミス。', 0x19, 4),
+      ('BobのBarが発動。', 0x19, 5),
+      ('→Goblinに、200ダメージ。', 0x19, 5),
+      ('→Orcに、150ダメージ。', 0x19, 6),
+      ('BobのケアルがBobに発動。', 0x19, 7),
+      ('→BobのHPが、100回復。', 0x18, 7),
+    ]);
+    final a = SummaryAccumulator()..add(ev, Roster()..addAll(ev));
+    final b = a.summaries().single;
+    expect(b.spellCasts, 4); // Foo 3 回（外れ・MB を含む）+ 範囲の Bar 1 回。回復は数えない
+    final foo = b.spellsByName['Foo']!;
+    expect((foo.casts, foo.mbCount, foo.damage, foo.max), (3, 1, 1100, 800));
+    expect(foo.average, closeTo(1100 / 3, 1e-9));
+    final bar = b.spellsByName['Bar']!;
+    expect((bar.casts, bar.mbCount, bar.damage, bar.max), (1, 0, 350, 200));
+    expect(b.spellsByName.keys, unorderedEquals(['Foo', 'Bar']));
+    final row = summaryToTsv([b]).trimRight().split('\n')[1].split('\t');
+    expect(row[summaryColumns.indexOf('魔法回数')], '4');
+    // 敵で絞ると、その敵に唱えた分だけ数える（範囲の 2 体目だけの敵には回数が付かない）
+    expect(a.summaries(enemies: ['Goblin']).single.spellCasts, 4);
+    expect(a.summaries(enemies: ['Orc']).single.spellCasts, 0);
+    expect(a.summaries(enemies: ['Orc']).single.spellsByName['Bar']!.damage, 150);
+  });
+
   test('DPS は時刻の分かる事実だけで、長い空白を除いた戦闘時間で割る', () {
     final ev = feed([
       ('Aliceの攻撃→Goblinに、100ダメージ。', 0x14, 1),

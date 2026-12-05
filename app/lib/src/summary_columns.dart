@@ -34,6 +34,11 @@ final List<SummaryColumn> summaryTableColumns = [
   ),
   (title: 'WS 最大', tooltip: null, cell: (s, c) => formatInt(s.wsMax)),
   (title: '魔法', tooltip: null, cell: (s, c) => formatInt(s.spellDamage)),
+  (
+    title: '魔法回数',
+    tooltip: 'ダメージを与える魔法を唱えた回数（範囲魔法は 1 回、外れた回数と MB を含む。弱体・強化・回復は数えない）',
+    cell: (s, c) => formatInt(s.spellCasts),
+  ),
   (title: 'MB', tooltip: null, cell: (s, c) => formatInt(s.mbDamage)),
   (title: 'MB 回数', tooltip: null, cell: (s, c) => formatInt(s.mbCount)),
   (title: 'MB 最大', tooltip: null, cell: (s, c) => formatInt(s.mbMax)),
@@ -54,7 +59,7 @@ const summaryColumnGroups = [
   ('与ダメージ', ['割合', 'DPS']),
   ('通常攻撃', ['通常攻撃', '命中率', 'クリ率']),
   ('WS', ['WS 回数', 'WS 命中率', 'WS 平均', 'WS 最大']),
-  ('魔法', ['魔法', 'MB', 'MB 回数', 'MB 最大']),
+  ('魔法', ['魔法', '魔法回数', 'MB', 'MB 回数', 'MB 最大']),
   ('その他', ['追加', '技連携', '回復']),
   ('被弾・撃破', ['被ダメージ', '撃破', '戦闘不能']),
 ];
