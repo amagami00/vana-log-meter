@@ -61,6 +61,22 @@ void main() {
     expect(s.eventCount, 3);
   });
 
+  test('開始時の既存行も DPS に数え、与ダメージと DPS の順位がそろう', () {
+    write('1_18.log', [l(0, 'Aliceの攻撃→Goblinに、900ダメージ。')]);
+    File('${dir.path}/1_18.log').setLastModifiedSync(DateTime(2026, 11, 19, 11, 59, 50));
+    write('1_19.log', [l(1, 'Bobの攻撃→Goblinに、500ダメージ。')]);
+    File('${dir.path}/1_19.log').setLastModifiedSync(DateTime(2026, 11, 19, 11, 59, 55));
+    s.poll();
+    write('1_0.log', [l(2, 'Bobの攻撃→Goblinに、300ダメージ。')]);
+    s.poll();
+    final sums = s.summary.summaries();
+    expect(sums.map((x) => x.name), ['Alice', 'Bob']);
+    for (final x in sums) {
+      expect(x.timedDamage, x.damage);
+    }
+    expect(sums.first.dps!, greaterThan(sums.last.dps!));
+  });
+
   test('クリティカルの見出し行と矢印行が別の読み込みに分かれても 1 件', () {
     write('1_0.log', [l(1, 'Aliceの攻撃。クリティカル！', msg: 9)]);
     expect(s.poll(), isEmpty);
