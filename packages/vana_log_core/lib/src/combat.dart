@@ -61,6 +61,7 @@ class CombatEvent {
   final bool actorInferred;
 
   /// 行を初めて読んだ時刻。戦闘の行には時刻がないため、監視中の検知時刻で代用する。
+  /// 監視を始める前から残っていた行は、その行を含むファイルの更新時刻。
   /// 保存済みのファイルをまとめて読んだ場合は null。
   DateTime? observedAt;
 }

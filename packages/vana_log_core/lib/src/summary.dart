@@ -157,7 +157,7 @@ class ActorSummary {
       addDamage -
       scDamage;
 
-  /// 時刻の分かる事実（開始後に読んだ行）の与ダメージ。
+  /// 時刻の分かる事実の与ダメージ（古い版で記録した TSV の開始前の行は時刻がない）。
   int timedDamage = 0;
 
   /// 戦闘時間 1 秒あたりの与ダメージ。時刻の分かる事実がなければ null。

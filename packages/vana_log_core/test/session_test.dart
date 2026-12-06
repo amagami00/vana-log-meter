@@ -44,16 +44,21 @@ void main() {
     expect(t.roster.isAlly('Alice'), isTrue);
   });
 
-  test('開始時の既存行は時刻が null、その後の行は検知時刻', () {
+  test('開始時の既存行はファイルの更新時刻、その後の行は検知時刻', () {
+    final written = DateTime(2026, 11, 19, 11, 30);
+    final old = DateTime(2026, 11, 19, 11, 29, 50);
     write('1_0.log', [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。')]);
-    expect(s.poll().single.observedAt, isNull);
+    File('${dir.path}/1_0.log').setLastModifiedSync(written);
+    write('1_19.log', [l(0, 'Aliceの攻撃→Goblinに、9ダメージ。')]);
+    File('${dir.path}/1_19.log').setLastModifiedSync(old);
+    expect(s.poll().map((e) => (e.damage, e.observedAt)), [(9, old), (10, written)]);
     write('1_0.log', [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。'), l(2, 'Aliceの攻撃→Goblinに、11ダメージ。')]);
     now = now.add(const Duration(seconds: 3));
     final added = s.poll();
     expect(added.single.damage, 11);
     expect(added.single.observedAt, now);
     expect(s.poll(), isEmpty);
-    expect(s.eventCount, 2);
+    expect(s.eventCount, 3);
   });
 
   test('クリティカルの見出し行と矢印行が別の読み込みに分かれても 1 件', () {
@@ -161,7 +166,7 @@ void main() {
     ]);
     s.poll();
     expect(s.combatLines.map((x) => x.line.lineNo), [1, 3]);
-    expect(s.combatLines.first.observedAt, isNull);
+    expect(s.combatLines.first.observedAt, File('${dir.path}/1_0.log').lastModifiedSync());
   });
 
   group('ウィンドウ 1 と 2 をまとめて読む', () {

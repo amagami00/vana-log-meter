@@ -28,6 +28,10 @@ class LogStore {
   int incomplete = 0;
   int malformed = 0;
 
+  /// [ingestDirectory] で最後に読んだ、ファイル（ウィンドウ, ファイル番号）ごとの更新時刻。
+  /// ゲームは 50 行ごとにファイルを書くため、開始前から残っていた行の時刻の目安になる。
+  final Map<(int, int), DateTime> modifiedAt = {};
+
   /// [ingestDirectory] を 1 回でも呼んだか。
   bool _ingested = false;
 
@@ -109,6 +113,7 @@ class LogStore {
       }
       added.addAll(ingest(bytes, window: id.window, fileIndex: id.fileIndex));
     }
+    modifiedAt.addAll(modified);
     if (first) {
       final stale = _staleFiles(modified);
       added.removeWhere((l) => stale.contains((l.window, l.fileIndex)));
