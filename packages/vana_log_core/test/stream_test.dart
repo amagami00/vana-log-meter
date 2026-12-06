@@ -125,7 +125,7 @@ void main() {
       final csv = r.file.readAsStringSync().split('\r\n').skip(1).where((x) => x.isNotEmpty);
       final w = exportColumns.indexOf('log_window'), ln = exportColumns.indexOf('log_line');
       expect(csv.map((x) => (x.split(',')[w], x.split(',')[ln])), [('1', '1'), ('2', '8')]);
-      expect(rows.first.first, isEmpty, reason: '開始前から残っていた行は時刻が空欄');
+      expect(rows.first.first, isNotEmpty, reason: '開始前から残っていた行はファイルの更新時刻');
       expect(r.linesWritten, 2);
       expect(r.file.readAsStringSync(), contains('Alice'));
     });

@@ -41,6 +41,7 @@ void main() {
     File('${dir.path}/1_0.log').writeAsBytesSync(
       logFile([lineBytes((mode: 0x14, msg: 1, line: 1, body: sjis('Aliceの攻撃→Goblinに、120ダメージ。')))]),
     );
+    File('${dir.path}/1_0.log').setLastModifiedSync(DateTime(2026, 11, 19, 9, 8, 7));
     SharedPreferences.setMockInitialValues({});
     final settings = await Settings.load();
     settings.inputDir = dir.path;
@@ -90,7 +91,8 @@ void main() {
     await tester.tap(find.text('ログ'));
     await tester.pumpAndSettle();
     expect(find.text('Aliceの攻撃→Goblinに、120ダメージ。'), findsOneWidget);
-    expect(find.text('--:--:--'), findsOneWidget);
+    // 開始前から残っていた行は、ファイルの更新時刻を出す。
+    expect(find.text('09:08:07'), findsOneWidget);
     monitor.stop();
     await tester.pump(const Duration(seconds: 1));
   });

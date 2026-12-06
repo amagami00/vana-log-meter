@@ -69,11 +69,12 @@ class LogSession {
 
   /// ディレクトリを読み直し、新しく取り出した事実を返す。
   ///
-  /// 1 回目に読んだ行（開始前から残っていた行）は時刻が分からないため、
-  /// [CombatEvent.observedAt] を null にする。2 回目以降は検知した時刻を入れる。
+  /// [CombatEvent.observedAt] には検知した時刻を入れる。1 回目に読んだ行（開始前から
+  /// 残っていた行）は検知した時刻が意味を持たないため、その行を含むファイルの更新時刻を
+  /// 入れる（ゲームは 50 行ごとにファイルを書くので、監視中の検知時刻とほぼ同じ精度になる）。
   List<CombatEvent> poll() {
     final first = _polls++ == 0;
-    final observedAt = first ? null : _clock();
+    final now = _clock();
     lastCombatLines = const [];
     if (!directory.existsSync()) return const [];
     // ingestDirectory はウィンドウ→行番号の順に並べて返す。ファイルをまたいでも順序が保たれる。
@@ -90,6 +91,7 @@ class LogSession {
     final added = <CombatEvent>[];
     final combat = <({LogLine line, DateTime? observedAt})>[];
     for (final line in lines) {
+      final observedAt = first ? store.modifiedAt[(line.window, line.fileIndex)] : now;
       added.addAll(parser.add(line, observedAt: observedAt));
       if (parser.lastCategory != LineCategory.other) {
         final entry = (line: line, observedAt: observedAt);
@@ -99,7 +101,7 @@ class LogSession {
       }
     }
     lastCombatLines = combat;
-    if (added.isNotEmpty || lines.isNotEmpty) lastUpdated = _clock();
+    if (added.isNotEmpty || lines.isNotEmpty) lastUpdated = now;
     // 名簿を先に更新してから集計する（同じ読み込みの中で敵味方が分かった分を反映する）。
     roster.addAll(added);
     summary.add(added, roster);
