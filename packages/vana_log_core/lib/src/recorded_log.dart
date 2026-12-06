@@ -141,7 +141,13 @@ class RecordedLog {
   /// - `time` が秒単位の古い TSV は、戦闘時間と DPS を秒未満を切り捨てた時刻で数え、
   ///   同じ秒に 2 回読み込んだ行は 1 回の読み込みとして扱う。
   /// - TSV には戦闘の行しかなく、記録を始める前の行（名簿や構えた WS の手がかり）も入らない。
-  void addRawTsv(String content, {required String source}) {
+  ///
+  /// [onBatch] には読み込み 1 回分の事実と、その時点の名簿を渡す（集計 CSV を作り直すため）。
+  void addRawTsv(
+    String content, {
+    required String source,
+    void Function(List<CombatEvent> events, Roster roster)? onBatch,
+  }) {
     final text = content.startsWith('\uFEFF') ? content.substring(1) : content;
     final rows = text.split(RegExp(r'\r?\n'));
     while (rows.isNotEmpty && rows.last.isEmpty) {
@@ -209,6 +215,7 @@ class RecordedLog {
       }
       roster.addAll(added);
       summary.add(added, roster);
+      onBatch?.call(added, roster);
       for (final e in added) {
         if (e.actor.isNotEmpty) names.add(e.actor);
         if (e.target.isNotEmpty) names.add(e.target);

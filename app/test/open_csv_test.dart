@@ -21,6 +21,21 @@ class _FakeSelector extends FileSelectorPlatform {
     String? initialDirectory,
     String? confirmButtonText,
   }) async => path == null ? null : XFile(path!);
+
+  /// 保存のダイアログで選ぶパス。
+  String? savePath;
+
+  /// 保存のダイアログに出した名前。
+  String? suggested;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async {
+    suggested = options.suggestedName;
+    return savePath == null ? null : FileSaveLocation(savePath!);
+  }
 }
 
 void main() {
@@ -94,6 +109,8 @@ void main() {
     expect(find.text('77'), findsWidgets);
     expect(find.text('Alice'), findsNothing);
     expect(find.textContaining('記録を表示中: rec.csv'), findsOneWidget);
+    // CSV を開いているときは、集計 CSV を書き出すボタンを出さない。
+    expect(find.text('集計 CSV を書き出す…'), findsNothing);
     // 時刻のない記録では、ステータスバーに戦闘時間を出さない。
     expect(find.textContaining('戦闘時間'), findsNothing);
     await tester.tap(find.text('ログ'));
@@ -110,6 +127,22 @@ void main() {
     expect(find.textContaining('記録を表示中: rec-raw.tsv'), findsOneWidget);
     // ステータスバーに戦闘時間を出す（5 秒の差に、ひと続きの戦闘の 1 秒を足す）。
     expect(find.textContaining('戦闘記録 2 件　戦闘時間 6 秒'), findsOneWidget);
+
+    // 開いた生ログから集計 CSV を書き出せる。書き出した CSV は開ける。
+    final out = '${dir.path}/rec-raw-events.csv';
+    selector.savePath = out;
+    await tester.tap(find.text('集計 CSV を書き出す…'));
+    for (var i = 0; i < 50 && find.textContaining('集計 CSV を').evaluate().length < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      // 前の通知を消すアニメーションを進める。
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pump();
+    expect(selector.suggested, 'rec-raw-events.csv');
+    expect(find.textContaining('集計 CSV を書き出しました'), findsOneWidget);
+    final exported = RecordedLog()..addCsv(File(out).readAsStringSync(), source: 'e.csv');
+    expect(exported.summary.summaries().single.name, 'Carol');
+    expect(exported.summary.summaries().single.damage, 55);
 
     // 開始すると CSV を閉じて監視の表示に戻る。
     await tester.tap(find.text('開始'));

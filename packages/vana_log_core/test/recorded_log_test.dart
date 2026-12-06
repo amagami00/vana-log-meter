@@ -237,6 +237,39 @@ void main() {
       expect(log.combatLines.last.observedAt, times.last);
     });
 
+    test('生ログから作り直した CSV は、監視中に同時に書いた CSV と同じ', () {
+      final live = record(batches, times).csv;
+      final rec = recordRaw(batches, times);
+      final csv = rawTsvToCsv(rec.tsv, session: 's1', startedAt: DateTime(2026, 11, 20, 12));
+      expect(csv, live);
+      // 作った CSV は「記録を開く」でそのまま読める。
+      final log = RecordedLog()..addCsv(csv, source: 'a-events.csv');
+      expect(describe(log.summary.summaries()), describe(rec.live.summaries()));
+    });
+
+    test('起点を省くと、最初に時刻の付いた行を elapsed の 0 秒にする', () {
+      final csv = rawTsvToCsv(recordRaw(batches, times).tsv, session: 'x');
+      final rows = csv.split('\r\n').skip(1).where((r) => r.isNotEmpty).toList();
+      expect(rows.first.split(',')[5], isEmpty);
+      expect(rows.where((r) => r.split(',')[5] == '0.000'), isNotEmpty);
+      expect(rows.last.split(',')[5], '3.500');
+    });
+
+    test('このアプリの TSV でなければ CSV を作らない', () {
+      expect(() => rawTsvToCsv('a\tb\r\n', session: 'x'), throwsFormatException);
+    });
+
+    test('ファイル名から session・起点・CSV の名前を決める', () {
+      final named = eventsCsvNameFor('vanalog-20261120-120000-raw.tsv');
+      expect(named.session, '20261120-120000');
+      expect(named.startedAt, DateTime(2026, 11, 20, 12));
+      expect(named.csvName, 'vanalog-20261120-120000-events.csv');
+      final other = eventsCsvNameFor('mylog.tsv');
+      expect(other.session, 'mylog');
+      expect(other.startedAt, isNull);
+      expect(other.csvName, 'mylog-events.csv');
+    });
+
     test('time が秒単位の古い TSV も読む', () {
       final rec = recordRaw(batches, secTimes);
       final old = rec.tsv.replaceAll(RegExp(r'\.\d{3}\t'), '\t');
