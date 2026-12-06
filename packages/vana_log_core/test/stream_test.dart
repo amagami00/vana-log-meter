@@ -158,6 +158,18 @@ void main() {
       expect(r.linesFile.existsSync(), isFalse);
     });
 
+    test('writeEvents が false なら CSV は書かず、生ログだけ書く', () {
+      final s = LogSession(directory: dir, clock: () => now);
+      final r = CsvRecorder(directory: out, session: s, writeEvents: false, now: now);
+      write(0, [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。')]);
+      r.add(s.poll(), lines: s.lastCombatLines);
+      expect(r.written, 0);
+      expect(r.linesWritten, 1);
+      expect(r.pending, 0);
+      expect(r.file.existsSync(), isFalse);
+      expect(r.linesFile.existsSync(), isTrue);
+    });
+
     test('skipExisting の 1 回目は書かない', () {
       final s = LogSession(directory: dir, skipExisting: true, clock: () => now);
       write(0, [l(1, 'Aliceの攻撃→Goblinに、10ダメージ。')]);

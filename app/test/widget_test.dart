@@ -30,7 +30,8 @@ void main() {
     expect(find.text('ログのフォルダ'), findsOneWidget);
     expect(find.text('開始時に過去のログも読む'), findsOneWidget);
     expect(find.text('出力先'), findsOneWidget);
-    expect(find.text('CSV に記録する'), findsOneWidget);
+    expect(find.text('生ログを記録する'), findsOneWidget);
+    expect(find.text('集計 CSV も同時に書く'), findsOneWidget);
     monitor.dispose();
   });
 
@@ -216,7 +217,33 @@ void main() {
     expect(again.jobs, {'A': '暗/侍'});
   });
 
-  testWidgets('出力先を選んでいれば、読んだ事実を CSV に追記する', (tester) async {
+  testWidgets('既定では生ログだけを書き、集計 CSV は書かない', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('vana_log_rawonly_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/1_0.log').writeAsBytesSync(
+      logFile([lineBytes((mode: 0x14, msg: 1, line: 1, body: sjis('Aliceの攻撃→Goblinに、120ダメージ。')))]),
+    );
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    expect(settings.exportRaw, isTrue);
+    expect(settings.exportEvents, isFalse);
+    settings
+      ..inputDir = dir.path
+      ..outputDir = '${dir.path}/out';
+    final monitor = LogMonitor();
+    await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    final r = monitor.recorder!;
+    expect(r.linesWritten, 1);
+    expect(r.written, 0);
+    expect(r.file.existsSync(), isFalse);
+    expect(find.textContaining('-raw.tsv（生ログ 1 行）'), findsOneWidget);
+    monitor.stop();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('集計 CSV も同時に書く設定なら、読んだ事実を CSV に追記する', (tester) async {
     final dir = Directory.systemTemp.createTempSync('vana_log_widget_');
     addTearDown(() => dir.deleteSync(recursive: true));
     File('${dir.path}/1_0.log').writeAsBytesSync(
@@ -227,6 +254,7 @@ void main() {
     settings
       ..inputDir = dir.path
       ..outputDir = '${dir.path}/out'
+      ..exportEvents = true
       ..anonymize = true;
     final monitor = LogMonitor();
     await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
@@ -347,13 +375,13 @@ void main() {
     await tester.pump();
     final r = monitor.recorder!;
     final day = r.stamp.substring(0, 8); // ファイル名の日時と同じ日付
-    expect(r.file.parent.path, '${dir.path}/out${Platform.pathSeparator}$day');
-    expect(r.file.existsSync(), isTrue);
+    expect(r.linesFile.parent.path, '${dir.path}/out${Platform.pathSeparator}$day');
+    expect(r.linesFile.existsSync(), isTrue);
     monitor.stop();
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('生ログの TSV を書かない設定なら、CSV だけ書く', (tester) async {
+  testWidgets('生ログを記録せず集計 CSV だけ書く設定なら、CSV だけ書く', (tester) async {
     final dir = Directory.systemTemp.createTempSync('vana_log_noraw_');
     addTearDown(() => dir.deleteSync(recursive: true));
     File('${dir.path}/1_0.log').writeAsBytesSync(
@@ -365,6 +393,7 @@ void main() {
     settings
       ..inputDir = dir.path
       ..outputDir = '${dir.path}/out'
+      ..exportEvents = true
       ..exportRaw = false;
     final monitor = LogMonitor();
     await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
@@ -499,7 +528,8 @@ void main() {
     final settings = await Settings.load();
     settings
       ..inputDir = dir.path
-      ..outputDir = '${dir.path}/out';
+      ..outputDir = '${dir.path}/out'
+      ..exportEvents = true;
     final monitor = LogMonitor();
     await tester.pumpWidget(VanaLogMeterApp(settings: settings, monitor: monitor));
     await tester.tap(find.text('開始'));

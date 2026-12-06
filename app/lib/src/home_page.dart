@@ -80,6 +80,9 @@ class _HomePageState extends State<HomePage> {
   /// 開いた CSV の集計。null なら監視の集計を出す。
   RecordedLog? _loaded;
 
+  /// 開いている生ログの TSV のパス。CSV を開いているときと、何も開いていないときは null。
+  String? _loadedRawPath;
+
   /// 開いている CSV の集計か、表示しているウィンドウの監視の集計。どちらもなければ null。
   _View? get _view {
     final l = _loaded;
@@ -109,16 +112,48 @@ class _HomePageState extends State<HomePage> {
     );
     if (file == null || _m.running) return;
     try {
-      final log = await compute(_loadCsv, file.path);
+      final (log, isRaw) = await compute(_loadCsv, file.path);
       if (!mounted || _m.running) return;
-      setState(() => _loaded = log);
+      setState(() {
+        _loaded = log;
+        _loadedRawPath = isRaw ? file.path : null;
+      });
     } on FormatException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('開けません（${e.message}）')));
     }
   }
 
-  void _closeCsv() => setState(() => _loaded = null);
+  void _closeCsv() => setState(() {
+    _loaded = null;
+    _loadedRawPath = null;
+  });
+
+  /// 開いている生ログを解釈し直し、集計 CSV を書き出す。書き出す先は保存のダイアログで選ぶ。
+  Future<void> _exportEventsCsv() async {
+    final src = _loadedRawPath;
+    if (src == null) return;
+    final name = eventsCsvNameFor(File(src).uri.pathSegments.last);
+    final dest = await getSaveLocation(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: '集計 CSV', extensions: ['csv']),
+      ],
+      initialDirectory: File(src).parent.path,
+      suggestedName: name.csvName,
+      confirmButtonText: '書き出す',
+    );
+    if (dest == null || !mounted) return;
+    // 前の通知（「開けません」など）が残っていても、結果はすぐ出す。
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    try {
+      await compute(_writeEventsCsv, (src: src, dest: dest.path));
+      messenger.showSnackBar(
+        SnackBar(content: Text('集計 CSV を書き出しました: ${File(dest.path).uri.pathSegments.last}')),
+      );
+    } on FormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('書き出せません（${e.message}）')));
+    }
+  }
 
   Future<void> _pickInput() async {
     final dir = await getDirectoryPath(initialDirectory: _s.inputDir, confirmButtonText: '選択');
@@ -138,6 +173,7 @@ class _HomePageState extends State<HomePage> {
       _m.stop();
     } else if (dir != null) {
       _loaded = null;
+      _loadedRawPath = null;
       _m.start(dir, includePast: _s.includePast);
     }
   }
@@ -178,18 +214,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 新しい記録先の CSV。出力先が未選択か、記録しない設定なら null。
+  /// 新しい記録先。出力先が未選択か、生ログも集計 CSV も書かない設定なら null。
   CsvRecorder? _newRecorder(LogSession session, DateTime startedAt) {
     final out = _s.outputDir;
-    if (!_s.exportCsv || out == null) return null;
+    if (!_s.exportRaw && !_s.exportEvents || out == null) return null;
     // 日付はファイルを区切った時刻で決める（ファイル名の日時と揃える）。日をまたいでも移らない。
     final d = startedAt;
     final day = '${d.year}${'${d.month}'.padLeft(2, '0')}${'${d.day}'.padLeft(2, '0')}';
     return CsvRecorder(
       directory: Directory(_s.dateFolder ? '$out${Platform.pathSeparator}$day' : out),
       session: session,
+      writeEvents: _s.exportEvents,
       writeLines: _s.exportRaw,
-      // 名前を隠すのは画面だけ。CSV は実名で書く。
+      // 名前を隠すのは画面だけ。記録は実名で書く。
       now: startedAt,
     );
   }
@@ -338,6 +375,15 @@ class _HomePageState extends State<HomePage> {
                           label: const Text('記録を開く…'),
                         ),
                       ),
+                      if (_loadedRawPath != null)
+                        Tooltip(
+                          message: '開いている生ログを解釈し直して、集計 CSV を書き出す',
+                          child: OutlinedButton.icon(
+                            onPressed: _exportEventsCsv,
+                            icon: const Icon(Icons.table_view_outlined),
+                            label: const Text('集計 CSV を書き出す…'),
+                          ),
+                        ),
                       if (_loaded != null)
                         TextButton.icon(
                           onPressed: _closeCsv,
@@ -363,7 +409,7 @@ class _HomePageState extends State<HomePage> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Tooltip(
-                        message: 'いまの CSV を閉じ、この後の行は新しいファイルに書く',
+                        message: 'いまの記録のファイルを閉じ、この後の行は新しいファイルに書く',
                         child: OutlinedButton.icon(
                           onPressed: _m.recorder == null ? null : _m.cut,
                           icon: const Icon(Icons.content_cut),
@@ -371,10 +417,10 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // 画面の表示だけを切り替える（CSV は実名のまま）ので、監視中も使える。
+                      // 画面の表示だけを切り替える（記録は実名のまま）ので、監視中も使える。
                       // 文字を押しても切り替わるよう、行全体を押せるようにする。
                       Tooltip(
-                        message: '画面の名前だけをジョブ表記に置き換える。CSV は名前のまま書く',
+                        message: '画面の名前だけをジョブ表記に置き換える。記録は名前のまま書く',
                         child: InkWell(
                           borderRadius: BorderRadius.circular(20),
                           onTap: () => setState(() => _s.anonymize = !_s.anonymize),
@@ -622,25 +668,25 @@ class _HomePageState extends State<HomePage> {
                               _DirRow(
                                 label: '出力先',
                                 icon: Icons.save_alt,
-                                hint: 'CSV を記録するフォルダを選んでください',
+                                hint: '記録を書くフォルダを選んでください',
                                 path: _s.outputDir,
                                 onPick: locked ? null : _pickOutput,
                               ),
                               SwitchListTile(
-                                secondary: const Icon(Icons.table_view_outlined),
-                                title: const Text('CSV に記録する'),
-                                value: _s.exportCsv,
-                                onChanged: locked ? null : (v) => setState(() => _s.exportCsv = v),
+                                secondary: const Icon(Icons.subject),
+                                title: const Text('生ログを記録する'),
+                                subtitle: const Text('戦闘の行をそのまま TSV に書く。集計 CSV は後から書き出せる'),
+                                value: _s.exportRaw,
+                                onChanged: locked ? null : (v) => setState(() => _s.exportRaw = v),
                               ),
                               SwitchListTile(
-                                secondary: const Icon(Icons.subject),
-                                title: const Text('生ログの TSV も書く'),
-                                subtitle: const Text('読めなかった行の確認・解析し直し用。CSV に記録するときだけ書く'),
-                                value: _s.exportRaw,
-                                // CSV に記録しないなら書かないので、変えられなくする。
-                                onChanged: locked || !_s.exportCsv
+                                secondary: const Icon(Icons.table_view_outlined),
+                                title: const Text('集計 CSV も同時に書く'),
+                                subtitle: const Text('オフでも、生ログを「記録を開く」で開けば書き出せる'),
+                                value: _s.exportEvents,
+                                onChanged: locked
                                     ? null
-                                    : (v) => setState(() => _s.exportRaw = v),
+                                    : (v) => setState(() => _s.exportEvents = v),
                               ),
                               SwitchListTile(
                                 secondary: const Icon(Icons.calendar_today_outlined),
@@ -686,22 +732,40 @@ class _HomePageState extends State<HomePage> {
 }
 
 /// [path] の CSV か生ログの TSV を読んで集計する（別の isolate で動かす）。
-/// どちらかは拡張子でなく見出し行で決める。読めなければ [FormatException] を投げる。
-RecordedLog _loadCsv(String path) {
+/// どちらかは拡張子でなく見出し行で決め、生ログなら `isRaw` を true で返す。
+/// 読めなければ [FormatException] を投げる。
+(RecordedLog, bool isRaw) _loadCsv(String path) {
   final log = RecordedLog();
   try {
     final content = File(path).readAsStringSync();
     final source = File(path).uri.pathSegments.last;
     final header = content.split('\n').first;
-    if (header.contains('\t')) {
+    final isRaw = header.contains('\t');
+    if (isRaw) {
       log.addRawTsv(content, source: source);
     } else {
       log.addCsv(content, source: source);
     }
+    return (log, isRaw);
   } on FileSystemException catch (e) {
     throw FormatException(e.message);
   }
-  return log;
+}
+
+/// 生ログの TSV [src] を解釈し直し、集計 CSV を [dest] に書く（別の isolate で動かす）。
+/// 読めないか書けなければ [FormatException] を投げる。
+void _writeEventsCsv(({String src, String dest}) p) {
+  try {
+    final name = eventsCsvNameFor(File(p.src).uri.pathSegments.last);
+    final csv = rawTsvToCsv(
+      File(p.src).readAsStringSync(),
+      session: name.session,
+      startedAt: name.startedAt,
+    );
+    File(p.dest).writeAsStringSync(csv, flush: true);
+  } on FileSystemException catch (e) {
+    throw FormatException(e.message);
+  }
 }
 
 /// 画面に出す集計の元（監視中のウィンドウか、開いた CSV）。
@@ -887,7 +951,7 @@ class _ColumnChooser extends StatelessWidget {
   }
 }
 
-/// CSV の記録の状態（書いているファイル・行数・書き込みの失敗）。
+/// 記録の状態（書いているファイル・行数・書き込みの失敗）。
 class _RecordStatus extends StatelessWidget {
   const _RecordStatus({required this.monitor, required this.settings});
 
@@ -900,21 +964,24 @@ class _RecordStatus extends StatelessWidget {
     final r = monitor.recorder;
     final String text;
     var isError = false;
-    if (!settings.exportCsv) {
-      text = 'CSV には記録しない';
+    final what = [if (settings.exportRaw) '生ログ', if (settings.exportEvents) '集計 CSV'].join('と');
+    if (what.isEmpty) {
+      text = 'ファイルには記録しない';
     } else if (settings.outputDir == null) {
-      text = '出力先が未選択のため、CSV には記録していません';
+      text = '出力先が未選択のため、$whatを記録していません';
       isError = monitor.running;
     } else if (r == null) {
-      text = monitor.running ? '戦闘の行が出たら CSV に記録を始めます' : '開始すると CSV に記録します';
+      text = monitor.running ? '戦闘の行が出たら$whatを記録し始めます' : '開始すると$whatを記録します';
     } else if (r.error != null) {
       text = '書き込めません（${r.pending} 行を保留中。ファイルを開いていたら閉じてください）: ${r.error}';
       isError = true;
     } else {
-      final name = r.file.uri.pathSegments.last;
-      text = r.writeLines
-          ? '記録中: $name（CSV ${r.written} 行・生ログ ${r.linesWritten} 行）'
-          : '記録中: $name（CSV ${r.written} 行）';
+      final name = (r.writeLines ? r.linesFile : r.file).uri.pathSegments.last;
+      final counts = [
+        if (r.writeLines) '生ログ ${r.linesWritten} 行',
+        if (r.writeEvents) 'CSV ${r.written} 行',
+      ].join('・');
+      text = '記録中: $name（$counts）';
     }
     final unsaved = monitor.unsaved;
     return Text(

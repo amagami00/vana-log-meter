@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'combat.dart';
 import 'log_file.dart';
+import 'recorded_log.dart';
 import 'roster.dart';
 import 'session.dart';
 
@@ -167,9 +168,50 @@ String rawLogRows(List<({LogLine line, DateTime? observedAt})> lines) {
   return sb.toString();
 }
 
-/// 監視中に取り出した事実を、読み込みのたびに CSV ファイルへ追記する。
+final _rawLogName = RegExp(r'^vanalog-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-raw\.tsv$');
+
+/// 生ログの TSV のファイル名から、集計 CSV の `session` 列の値・`elapsed` の起点・ファイル名を決める。
+/// 記録したときの名前（`vanalog-YYYYMMDD-HHMMSS-raw.tsv`）なら、同時に書いた CSV と同じ値にする。
+/// それ以外の名前なら、拡張子を除いた名前を `session` にし、起点は最初に時刻の付いた行にする。
+({String session, DateTime? startedAt, String csvName}) eventsCsvNameFor(String rawFileName) {
+  final m = _rawLogName.firstMatch(rawFileName);
+  if (m != null) {
+    final v = [for (var i = 1; i <= 6; i++) int.parse(m.group(i)!)];
+    final stamp = rawFileName.substring('vanalog-'.length, 'vanalog-'.length + 15);
+    return (
+      session: stamp,
+      startedAt: DateTime(v[0], v[1], v[2], v[3], v[4], v[5]),
+      csvName: 'vanalog-$stamp-events.csv',
+    );
+  }
+  final dot = rawFileName.lastIndexOf('.');
+  final stem = dot > 0 ? rawFileName.substring(0, dot) : rawFileName;
+  return (session: stem, startedAt: null, csvName: '$stem-events.csv');
+}
+
+/// 生ログの TSV（[rawLogColumns]）を解釈し直し、集計 CSV（[exportColumns]）の中身を返す。
+/// 敵味方は `RecordedLog.addRawTsv` と同じく、読み込みごとにその時点の名簿で判定する。
+/// [startedAt] を省くと、最初に時刻の付いた行を `elapsed` の 0 秒にする。
+/// このアプリの TSV でなければ [FormatException] を投げる。
+String rawTsvToCsv(String content, {required String session, DateTime? startedAt}) {
+  final rows = <Map<String, Object?>>[];
+  var start = startedAt;
+  RecordedLog().addRawTsv(
+    content,
+    source: session,
+    onBatch: (events, roster) {
+      if (events.isEmpty) return;
+      start ??= events.first.observedAt;
+      rows.addAll(toRows(events, session: session, roster: roster, startedAt: start));
+    },
+  );
+  return toCsv(rows);
+}
+
+/// 監視中に取り出した事実を、読み込みのたびにファイルへ追記する。
 ///
-/// [writeLines] なら、戦闘の行そのもの（1+2 をまとめて読むときは重複を除いた行）も、
+/// [writeEvents] なら、事実を種類の部分が `events` の `.csv`（[exportColumns]）へ追記する。
+/// [writeLines] なら、戦闘の行そのもの（1+2 をまとめて読むときは重複を除いた行）を、
 /// 種類の部分が `raw` の `.tsv`（[rawLogColumns]）へ追記する。
 ///
 /// ファイルは最初に書く行が来たときに作る（`vanalog-YYYYMMDD-HHMMSS-events.csv` と
@@ -180,6 +222,7 @@ class CsvRecorder {
   CsvRecorder({
     required this.directory,
     required this.session,
+    this.writeEvents = true,
     this.writeLines = true,
     DateTime? now,
   }) : stamp = _stamp(now ?? DateTime.now());
@@ -187,7 +230,10 @@ class CsvRecorder {
   final Directory directory;
   final LogSession session;
 
-  /// 戦闘の行そのものを `raw` の `.tsv` にも書く。false なら [add] の `lines` は捨てる。
+  /// 事実を `events` の `.csv` に書く。false なら [add] の `events` は捨てる。
+  final bool writeEvents;
+
+  /// 戦闘の行そのものを `raw` の `.tsv` に書く。false なら [add] の `lines` は捨てる。
   final bool writeLines;
 
   /// `session` 列の値とファイル名に使う日時。
@@ -218,13 +264,13 @@ class CsvRecorder {
   /// 直近の書き込みの失敗。成功すると null に戻る。
   Object? error;
 
-  /// [events] を行にして CSV に、[lines] を生ログに追記する。前回書けなかった行も一緒に書く。
+  /// [events] を行にして CSV に、[lines] を生ログに追記する（書かない設定の方は捨てる）。前回書けなかった行も一緒に書く。
   void add(
     List<CombatEvent> events, {
     List<({LogLine line, DateTime? observedAt})> lines = const [],
   }) {
     if (writeLines) _pendingLines.addAll(lines);
-    if (events.isNotEmpty) {
+    if (writeEvents && events.isNotEmpty) {
       _pending.addAll(
         toRows(events, session: stamp, roster: session.roster, startedAt: session.startedAt),
       );

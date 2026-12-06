@@ -27,13 +27,14 @@ class Settings {
   bool get anonymize => _prefs.getBool('anonymize') ?? false;
   set anonymize(bool v) => _prefs.setBool('anonymize', v);
 
-  /// 監視中に取り出した事実を、出力先の CSV に追記する。
-  bool get exportCsv => _prefs.getBool('exportCsv') ?? true;
-  set exportCsv(bool v) => _prefs.setBool('exportCsv', v);
-
-  /// CSV に記録するとき、戦闘の行そのもの（生ログ）も `raw` の TSV に書く。
+  /// 監視中に、戦闘の行そのもの（生ログ）を出力先の `raw` の TSV に書く。
   bool get exportRaw => _prefs.getBool('exportRaw') ?? true;
   set exportRaw(bool v) => _prefs.setBool('exportRaw', v);
+
+  /// 監視中に、集計 CSV（取り出した事実）も同時に書く。オフでも、開いた生ログから後で書き出せる。
+  /// 以前の `exportCsv`（既定オン）とは意味が違うので、別の名前で保存する。
+  bool get exportEvents => _prefs.getBool('exportEventsCsv') ?? false;
+  set exportEvents(bool v) => _prefs.setBool('exportEventsCsv', v);
 
   /// 出力先の下に年月日（YYYYMMDD）のフォルダを作り、その中に書く。
   bool get dateFolder => _prefs.getBool('dateFolder') ?? false;
