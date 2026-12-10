@@ -106,7 +106,13 @@ void main() {
       expect(lines, contains('戦闘時間: 1 分 15 秒'));
       expect(lines, contains('通常攻撃: 100（6.3%）'));
       expect(lines, contains('・Foo: 回数 1 / 命中率 100.0% / 平均 1,000 / 最大 1,000'));
-      expect(lines, contains('・Bar: 回数 1 / MB 1 / 平均 500 / 最大 500'));
+      // MB だけの魔法は「マジックバースト」の表に出し、「魔法（通常）」の表には出さない
+      final bar = lines.indexOf('・Bar: 回数 1 / 平均 500 / 最大 500');
+      final mb = lines.indexOf('■ マジックバースト');
+      expect(mb, greaterThan(lines.indexOf('■ 魔法（通常）')));
+      expect(lines.indexOf('■ 魔法（通常）'), greaterThan(0));
+      expect(bar, greaterThan(mb));
+      expect(lines.where((l) => l.startsWith('・Bar')), hasLength(1));
       expect(t, isNot(contains('遠隔攻撃'))); // 遠隔を使っていなければ区切りごと出さない
     });
 

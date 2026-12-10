@@ -45,11 +45,33 @@ class SpellSummary {
   /// 1 回唱えたあたりの与ダメージ。
   double? get average => casts == 0 ? null : damage / casts;
 
+  /// [casts] のうち、最初の対象にマジックバーストしなかった回数（外れを含む）。
+  int normalCasts = 0;
+
+  /// マジックバーストでない与ダメージの合計と、1 対象あたりの最大。
+  int normalDamage = 0;
+  int normalMax = 0;
+
+  /// マジックバーストの与ダメージの合計と、1 対象あたりの最大。
+  int mbDamage = 0;
+  int mbMax = 0;
+
+  /// 通常（MB を除く）で 1 回唱えたあたりの与ダメージ（[normalDamage] ÷ [normalCasts]）。
+  double? get normalAverage => normalCasts == 0 ? null : normalDamage / normalCasts;
+
+  /// マジックバースト 1 回（1 対象）あたりの与ダメージ。
+  double? get mbAverage => mbCount == 0 ? null : mbDamage / mbCount;
+
   void _addFrom(SpellSummary o) {
     casts += o.casts;
     mbCount += o.mbCount;
     damage += o.damage;
     if (o.max > max) max = o.max;
+    normalCasts += o.normalCasts;
+    normalDamage += o.normalDamage;
+    if (o.normalMax > normalMax) normalMax = o.normalMax;
+    mbDamage += o.mbDamage;
+    if (o.mbMax > mbMax) mbMax = o.mbMax;
   }
 }
 
@@ -448,10 +470,20 @@ class _Scope {
       final sp = s._spell(e.actionName);
       if (e.hitNo == 1) {
         s.spellCasts++;
-        if (e.stat != 'mb') s.normalSpellCasts++;
         sp.casts++;
+        if (e.stat != 'mb') {
+          s.normalSpellCasts++;
+          sp.normalCasts++;
+        }
       }
-      if (e.stat == 'mb') sp.mbCount++;
+      if (e.stat == 'mb') {
+        sp.mbCount++;
+        sp.mbDamage += d;
+        if (d > sp.mbMax) sp.mbMax = d;
+      } else if (e.stat == 'spell') {
+        sp.normalDamage += d;
+        if (d > sp.normalMax) sp.normalMax = d;
+      }
       sp.damage += d;
       if (d > sp.max) sp.max = d;
     }

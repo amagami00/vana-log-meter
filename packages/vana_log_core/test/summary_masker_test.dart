@@ -228,8 +228,13 @@ void main() {
     final foo = b.spellsByName['Foo']!;
     expect((foo.casts, foo.mbCount, foo.damage, foo.max), (3, 1, 1100, 800));
     expect(foo.average, closeTo(1100 / 3, 1e-9));
+    // 通常と MB に分けた魔法別の集計（外れは通常の回数に入る）
+    expect((foo.normalCasts, foo.normalDamage, foo.normalMax), (2, 300, 300));
+    expect(foo.normalAverage, 150);
+    expect((foo.mbCount, foo.mbDamage, foo.mbMax, foo.mbAverage), (1, 800, 800, 800));
     final bar = b.spellsByName['Bar']!;
     expect((bar.casts, bar.mbCount, bar.damage, bar.max), (1, 0, 350, 200));
+    expect((bar.normalCasts, bar.normalDamage, bar.normalMax, bar.mbAverage), (1, 350, 200, null));
     expect(b.spellsByName.keys, unorderedEquals(['Foo', 'Bar']));
     final row = summaryToTsv([b]).trimRight().split('\n')[1].split('\t');
     expect(row[summaryColumns.indexOf('魔法回数')], '4');
@@ -241,6 +246,11 @@ void main() {
     final orc = a.summaries(enemies: ['Orc']).single;
     expect((orc.normalSpellCasts, orc.spellMax, orc.spellMin), (0, 150, 150));
     expect(a.summaries(enemies: ['Orc']).single.spellsByName['Bar']!.damage, 150);
+    final gobFoo = a.summaries(enemies: ['Goblin']).single.spellsByName['Foo']!;
+    expect(
+      (gobFoo.normalCasts, gobFoo.normalDamage, gobFoo.mbDamage, gobFoo.mbMax),
+      (2, 300, 800, 800),
+    );
   });
 
   test('DPS は時刻の分かる事実だけで、長い空白を除いた戦闘時間で割る', () {
