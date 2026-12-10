@@ -53,6 +53,10 @@ jobs:
       BUILD_NAME: ${{ needs.version.outputs.name }}
     steps:
       - uses: actions/checkout@v7
+      # flutter-action は Flutter の zip を unzip で展開する。
+      # windows-latest のイメージ 20261207 から unzip が入っていないため足す。
+      - name: unzip を入れる
+        run: command -v unzip || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
