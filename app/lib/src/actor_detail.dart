@@ -61,7 +61,10 @@ List<DetailSection> actorDetailSections(
     ('その他', s.otherDamage),
   ].where((e) => e.$2 != 0);
   final ws = s.wsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
-  final spells = s.spellsByName.values.toList()..sort((a, b) => b.damage.compareTo(a.damage));
+  final spells = s.spellsByName.values.where((sp) => sp.normalCasts > 0).toList()
+    ..sort((a, b) => b.normalDamage.compareTo(a.normalDamage));
+  final mbSpells = s.spellsByName.values.where((sp) => sp.mbCount > 0).toList()
+    ..sort((a, b) => b.mbDamage.compareTo(a.mbDamage));
   String orDash(int? v) => v == null ? '–' : formatInt(v);
   return [
     _section(
@@ -137,19 +140,18 @@ List<DetailSection> actorDetailSections(
         ('回数', formatInt(s.normalSpellCasts)),
         ('平均 / 最大', '${_avg(s.spellAverage)} / ${formatInt(s.spellMax)}'),
       ],
-      // 魔法ごとの表は MB を含む。平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
+      // 平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
       table: spells.isEmpty
           ? null
           : (
-              headers: const ['魔法', '回数', 'MB', '平均', '最大'],
+              headers: const ['魔法', '回数', '平均', '最大'],
               rows: [
                 for (final sp in spells)
                   [
                     _nameOrUnknown(sp.name),
-                    formatInt(sp.casts),
-                    formatInt(sp.mbCount),
-                    _avg(sp.average),
-                    formatInt(sp.max),
+                    formatInt(sp.normalCasts),
+                    _avg(sp.normalAverage),
+                    formatInt(sp.normalMax),
                   ],
               ],
             ),
@@ -161,6 +163,21 @@ List<DetailSection> actorDetailSections(
         ('回数', formatInt(s.mbCount)),
         ('最小 / 平均 / 最大', '${orDash(s.mbMin)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}'),
       ],
+      // 回数・平均・最大は 1 対象あたり。
+      table: mbSpells.isEmpty
+          ? null
+          : (
+              headers: const ['魔法', '回数', '平均', '最大'],
+              rows: [
+                for (final sp in mbSpells)
+                  [
+                    _nameOrUnknown(sp.name),
+                    formatInt(sp.mbCount),
+                    _avg(sp.mbAverage),
+                    formatInt(sp.mbMax),
+                  ],
+              ],
+            ),
     ),
   ];
 }
