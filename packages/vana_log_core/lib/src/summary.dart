@@ -102,6 +102,15 @@ class ActorSummary {
   /// 弱体・強化・回復の魔法は数えない。
   int spellCasts = 0;
 
+  /// [spellCasts] のうち、最初の対象にマジックバーストしなかった詠唱の回数（範囲魔法は 1 回、外れを含む）。
+  int normalSpellCasts = 0;
+
+  /// マジックバーストでない魔法の 1 対象あたりの最大ダメージ。
+  int spellMax = 0;
+
+  /// マジックバーストでない魔法の 1 対象あたりの最小ダメージ。1 回もなければ null。
+  int? spellMin;
+
   /// 魔法の種類ごとの集計（キーは魔法の名前）。
   final Map<String, SpellSummary> spellsByName = {};
 
@@ -128,6 +137,10 @@ class ActorSummary {
 
   /// 実行した WS の総数（最初の対象に当たった回数と外れた回数の合計）。
   int get wsAttempts => wsCount + wsMisses;
+
+  /// 通常の魔法（MB を除く）1 回唱えたあたりの与ダメージ（[spellDamage] ÷ [normalSpellCasts]）。
+  /// 範囲魔法で最初の対象だけが MB だと、残りの対象の分は与ダメージにだけ入る。
+  double? get spellAverage => normalSpellCasts == 0 ? null : spellDamage / normalSpellCasts;
 
   double? get mbAverage => mbCount == 0 ? null : mbDamage / mbCount;
 
@@ -199,6 +212,10 @@ class ActorSummary {
     }
     spellDamage += o.spellDamage;
     spellCasts += o.spellCasts;
+    normalSpellCasts += o.normalSpellCasts;
+    if (o.spellMax > spellMax) spellMax = o.spellMax;
+    final sm = o.spellMin;
+    if (sm != null && (spellMin == null || sm < spellMin!)) spellMin = sm;
     for (final sp in o.spellsByName.values) {
       spellsByName.putIfAbsent(sp.name, () => SpellSummary(sp.name))._addFrom(sp);
     }
@@ -431,6 +448,7 @@ class _Scope {
       final sp = s._spell(e.actionName);
       if (e.hitNo == 1) {
         s.spellCasts++;
+        if (e.stat != 'mb') s.normalSpellCasts++;
         sp.casts++;
       }
       if (e.stat == 'mb') sp.mbCount++;
@@ -469,6 +487,8 @@ class _Scope {
         s._ws(e.actionName).damage += d;
       case 'spell':
         s.spellDamage += d;
+        if (d > s.spellMax) s.spellMax = d;
+        if (s.spellMin == null || d < s.spellMin!) s.spellMin = d;
       case 'mb':
         s.mbCount++;
         s.mbDamage += d;
