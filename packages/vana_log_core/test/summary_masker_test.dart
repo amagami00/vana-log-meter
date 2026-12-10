@@ -195,6 +195,7 @@ void main() {
     ]);
     final b = summarize(ev, Roster()..addAll(ev)).single;
     expect(b.spellDamage, 300);
+    expect((b.spellCasts, b.normalSpellCasts), (3, 1));
     expect(b.mbCount, 2);
     expect(b.mbDamage, 1700);
     expect(b.mbMax, 900);
@@ -221,6 +222,9 @@ void main() {
     final a = SummaryAccumulator()..add(ev, Roster()..addAll(ev));
     final b = a.summaries().single;
     expect(b.spellCasts, 4); // Foo 3 回（外れ・MB を含む）+ 範囲の Bar 1 回。回復は数えない
+    // 通常の魔法: MB の詠唱を除く 3 回（外れ・範囲 1 回を含む）。最大・最小は 1 対象あたり
+    expect((b.normalSpellCasts, b.spellMax, b.spellMin), (3, 300, 150));
+    expect(b.spellAverage, closeTo(650 / 3, 1e-9));
     final foo = b.spellsByName['Foo']!;
     expect((foo.casts, foo.mbCount, foo.damage, foo.max), (3, 1, 1100, 800));
     expect(foo.average, closeTo(1100 / 3, 1e-9));
@@ -232,6 +236,10 @@ void main() {
     // 敵で絞ると、その敵に唱えた分だけ数える（範囲の 2 体目だけの敵には回数が付かない）
     expect(a.summaries(enemies: ['Goblin']).single.spellCasts, 4);
     expect(a.summaries(enemies: ['Orc']).single.spellCasts, 0);
+    final gob = a.summaries(enemies: ['Goblin']).single;
+    expect((gob.normalSpellCasts, gob.spellMax, gob.spellMin), (3, 300, 200));
+    final orc = a.summaries(enemies: ['Orc']).single;
+    expect((orc.normalSpellCasts, orc.spellMax, orc.spellMin), (0, 150, 150));
     expect(a.summaries(enemies: ['Orc']).single.spellsByName['Bar']!.damage, 150);
   });
 

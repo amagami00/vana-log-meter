@@ -131,15 +131,13 @@ List<DetailSection> actorDetailSections(
             ),
     ),
     _section(
-      '魔法',
+      '魔法（通常）',
       rows: [
-        ('回数', formatInt(s.spellCasts)),
-        ('ダメージ（MB を除く）', formatInt(s.spellDamage)),
-        ('MB ダメージ', formatInt(s.mbDamage)),
-        ('MB 回数', formatInt(s.mbCount)),
-        ('MB 最小 / 平均 / 最大', '${orDash(s.mbMin)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}'),
+        ('ダメージ', formatInt(s.spellDamage)),
+        ('回数', formatInt(s.normalSpellCasts)),
+        ('平均 / 最大', '${_avg(s.spellAverage)} / ${formatInt(s.spellMax)}'),
       ],
-      // 平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
+      // 魔法ごとの表は MB を含む。平均は 1 回唱えたあたり（範囲魔法は全対象の合計）、最大は 1 対象あたり。
       table: spells.isEmpty
           ? null
           : (
@@ -155,6 +153,14 @@ List<DetailSection> actorDetailSections(
                   ],
               ],
             ),
+    ),
+    _section(
+      'マジックバースト',
+      rows: [
+        ('ダメージ', formatInt(s.mbDamage)),
+        ('回数', formatInt(s.mbCount)),
+        ('最小 / 平均 / 最大', '${orDash(s.mbMin)} / ${_avg(s.mbAverage)} / ${formatInt(s.mbMax)}'),
+      ],
     ),
   ];
 }
