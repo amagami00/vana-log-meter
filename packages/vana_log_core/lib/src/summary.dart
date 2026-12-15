@@ -79,6 +79,21 @@ class SpellSummary {
 class ActorSummary {
   ActorSummary(this.name);
 
+  /// [list] を足し合わせた集計（集計表の合計行に使う）。
+  ///
+  /// 回数・ダメージは和、最大は最大、最小は最小、WS 別・魔法別も名前ごとに足す。
+  /// 率と平均は足し合わせた値から求め直す。[dps] は各人の和（全員が同じ戦闘時間で
+  /// 割っているので全体の DPS になる）で、全員が null なら null。
+  factory ActorSummary.total(String name, Iterable<ActorSummary> list) {
+    final t = ActorSummary(name);
+    for (final s in list) {
+      t._addFrom(s);
+      final d = s.dps;
+      if (d != null) t.dps = (t.dps ?? 0) + d;
+    }
+    return t;
+  }
+
   final String name;
   int damage = 0;
 

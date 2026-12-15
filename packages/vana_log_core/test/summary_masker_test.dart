@@ -326,6 +326,153 @@ void main() {
     expect(m.maskText('Alの攻撃→Alexに'), 'PC #1の攻撃→Alexに');
   });
 
+  test('ActorSummary.total は数・ダメージを足し、最大・最小を取り、率と平均を求め直す', () {
+    final a = ActorSummary('Alice')
+      ..damage = 1000
+      ..damageTaken = 50
+      ..defeats = 1
+      ..meleeHits = 3
+      ..meleeMisses = 1
+      ..meleeCrits = 1
+      ..meleeDamage = 300
+      ..meleeMax = 150
+      ..rangedHits = 1
+      ..rangedDamage = 80
+      ..rangedMax = 80
+      ..wsCount = 1
+      ..wsDamage = 500
+      ..wsMax = 500
+      ..wsMin = 500
+      ..spellCasts = 2
+      ..normalSpellCasts = 1
+      ..spellDamage = 100
+      ..spellMax = 100
+      ..spellMin = 100
+      ..mbCount = 1
+      ..mbDamage = 20
+      ..mbMax = 20
+      ..mbMin = 20
+      ..timedDamage = 1000
+      ..dps = 10;
+    a.wsByName['Foo'] = WsSummary('Foo')
+      ..count = 1
+      ..damage = 500
+      ..max = 500;
+    a.spellsByName['Fire'] = SpellSummary('Fire')
+      ..casts = 2
+      ..normalCasts = 1
+      ..damage = 120
+      ..max = 100
+      ..normalDamage = 100
+      ..normalMax = 100
+      ..mbCount = 1
+      ..mbDamage = 20
+      ..mbMax = 20;
+    final b = ActorSummary('Bob')
+      ..damage = 600
+      ..deaths = 1
+      ..heal = 300
+      ..meleeHits = 1
+      ..meleeMisses = 3
+      ..meleeDamage = 200
+      ..meleeMax = 200
+      ..rangedMisses = 1
+      ..wsCount = 2
+      ..wsMisses = 1
+      ..wsDamage = 400
+      ..wsMax = 300
+      ..wsMin = 100
+      ..spellCasts = 1
+      ..normalSpellCasts = 1
+      ..spellDamage = 300
+      ..spellMax = 300
+      ..spellMin = 300
+      ..timedDamage = 600
+      ..dps = 6;
+    b.wsByName['Foo'] = WsSummary('Foo')
+      ..count = 1
+      ..misses = 1
+      ..damage = 100
+      ..max = 100;
+    b.wsByName['Bar'] = WsSummary('Bar')
+      ..count = 1
+      ..damage = 300
+      ..max = 300;
+    b.spellsByName['Fire'] = SpellSummary('Fire')
+      ..casts = 1
+      ..normalCasts = 1
+      ..damage = 300
+      ..max = 300
+      ..normalDamage = 300
+      ..normalMax = 300;
+
+    final t = ActorSummary.total('合計', [a, b]);
+    expect(t.name, '合計');
+    expect(t.damage, 1600);
+    expect(t.damageTaken, 50);
+    expect(t.defeats, 1);
+    expect(t.deaths, 1);
+    expect(t.heal, 300);
+    expect(t.timedDamage, 1600);
+    expect(t.dps, 16);
+    // 通常攻撃・遠隔
+    expect(t.meleeHits, 4);
+    expect(t.meleeMax, 200);
+    expect(t.accuracy, closeTo(4 / 8, 1e-9));
+    expect(t.critRate, closeTo(1 / 4, 1e-9));
+    expect(t.meleeAverage, closeTo(500 / 4, 1e-9));
+    expect(t.rangedAccuracy, closeTo(1 / 2, 1e-9));
+    expect(t.rangedMax, 80);
+    // WS
+    expect(t.wsAttempts, 4);
+    expect(t.wsAccuracy, closeTo(3 / 4, 1e-9));
+    expect(t.wsAverage, closeTo(900 / 3, 1e-9));
+    expect(t.wsMax, 500);
+    expect(t.wsMin, 100);
+    expect(t.wsByName.keys, unorderedEquals(['Foo', 'Bar']));
+    expect(t.wsByName['Foo']!.count, 2);
+    expect(t.wsByName['Foo']!.damage, 600);
+    expect(t.wsByName['Foo']!.max, 500);
+    expect(t.wsByName['Foo']!.accuracy, closeTo(2 / 3, 1e-9));
+    // 魔法・MB
+    expect(t.spellCasts, 3);
+    expect(t.normalSpellCasts, 2);
+    expect(t.spellAverage, closeTo(400 / 2, 1e-9));
+    expect(t.spellMax, 300);
+    expect(t.spellMin, 100);
+    expect(t.mbMin, 20);
+    expect(t.mbAverage, 20);
+    final fire = t.spellsByName['Fire']!;
+    expect(fire.casts, 3);
+    expect(fire.damage, 420);
+    expect(fire.max, 300);
+    expect(fire.normalAverage, closeTo(400 / 2, 1e-9));
+    expect(fire.mbMax, 20);
+    // 元の集計は変えない
+    expect(a.wsByName['Foo']!.count, 1);
+    expect(b.damage, 600);
+  });
+
+  test('ActorSummary.total の dps は全員が null なら null、空なら 0 件の集計', () {
+    final t = ActorSummary.total('合計', [ActorSummary('A'), ActorSummary('B')]);
+    expect(t.dps, isNull);
+    expect(t.wsMin, isNull);
+    expect(t.accuracy, isNull);
+    final e = ActorSummary.total('合計', const []);
+    expect(e.damage, 0);
+    expect(e.dps, isNull);
+    final one = ActorSummary.total('合計', [ActorSummary('A')..dps = 5, ActorSummary('B')]);
+    expect(one.dps, 5);
+  });
+
+  test('ActorSummary.total は summaries の結果を足し合わせられる', () {
+    final s = summarize(events, roster);
+    final t = ActorSummary.total('合計', s);
+    expect(t.damage, s.fold<int>(0, (a, x) => a + x.damage));
+    expect(t.heal, 300);
+    expect(t.meleeHits, 3);
+  });
+
   test('集計表をタブ区切りにする', () {
     final tsv = summaryToTsv(summarize(events, roster), display: (n) => n == 'Alice' ? 'PC #1' : n);
     final rows = tsv.trimRight().split('\n').map((r) => r.split('\t')).toList();
